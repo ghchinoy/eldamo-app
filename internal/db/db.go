@@ -208,7 +208,7 @@ func (d *Database) GetLanguages() ([]LanguageMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var langs []LanguageMeta
 	for rows.Next() {
@@ -250,7 +250,7 @@ func (d *Database) SearchFTS(query string, lang *string, speech *string, limit i
               JOIN words w ON f.rowid = w.page_id
               WHERE word_fts MATCH ? `
 
-	var args []interface{}
+	var args []any
 	args = append(args, ftsQuery)
 
 	if lang != nil && *lang != "" {
@@ -270,7 +270,7 @@ func (d *Database) SearchFTS(query string, lang *string, speech *string, limit i
 	if err != nil {
 		return []SearchResult{}, nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var results []SearchResult
 	for rows.Next() {
@@ -326,7 +326,7 @@ func (d *Database) SearchVector(queryVector []float32, limit int) ([]SearchResul
 	if err != nil {
 		return []SearchResult{}, nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var results []SearchResult
 	for rows.Next() {
@@ -364,19 +364,6 @@ func (d *Database) SearchVector(queryVector []float32, limit int) ([]SearchResul
 	return results, nil
 }
 
-func vecToJSON(vec []float32) ([]byte, error) {
-	var sb strings.Builder
-	sb.WriteString("[")
-	for i, v := range vec {
-		if i > 0 {
-			sb.WriteString(",")
-		}
-		sb.WriteString(fmt.Sprintf("%g", v))
-	}
-	sb.WriteString("]")
-	return []byte(sb.String()), nil
-}
-
 func (d *Database) BrowseAlphabetical(letter *string, lang *string, page int, pageSize int) (BrowseResult, error) {
 	if page < 1 {
 		page = 1
@@ -387,7 +374,7 @@ func (d *Database) BrowseAlphabetical(letter *string, lang *string, page int, pa
 	offset := (page - 1) * pageSize
 
 	var whereClauses []string
-	var params []interface{}
+	var params []any
 
 	if lang != nil && *lang != "" {
 		whereClauses = append(whereClauses, "l = ?")
@@ -419,7 +406,7 @@ func (d *Database) BrowseAlphabetical(letter *string, lang *string, page int, pa
 	if err != nil {
 		return BrowseResult{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var entries []WordEntry
 	for rows.Next() {
@@ -478,7 +465,7 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer refsRows.Close()
+	defer func() { _ = refsRows.Close() }()
 
 	var refs []WordRef
 	for refsRows.Next() {
@@ -499,7 +486,7 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer derivRows.Close()
+	defer func() { _ = derivRows.Close() }()
 
 	var derivations []WordDerivation
 	for derivRows.Next() {
@@ -531,7 +518,7 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer cogRows.Close()
+	defer func() { _ = cogRows.Close() }()
 
 	var cognates []WordCognate
 	for cogRows.Next() {
@@ -559,7 +546,7 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer childRows.Close()
+	defer func() { _ = childRows.Close() }()
 
 	var children []WordEntry
 	for childRows.Next() {
@@ -600,7 +587,7 @@ func (d *Database) GetCategoryTree() ([]CategoryGroup, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	groupMap := make(map[string]*CategoryGroup)
 	var groupOrder []string
@@ -654,7 +641,7 @@ func (d *Database) BrowseByCategory(catID string, page, pageSize int) (BrowseRes
 	if err != nil {
 		return BrowseResult{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var entries []WordEntry
 	for rows.Next() {
@@ -695,7 +682,7 @@ func (d *Database) GetSourcesList() ([]SourceMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var sources []SourceMeta
 	for rows.Next() {
@@ -735,7 +722,7 @@ func (d *Database) GetConcordance(root string, page, pageSize int) (BrowseResult
 	if err != nil {
 		return BrowseResult{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var entries []WordEntry
 	for rows.Next() {
@@ -794,7 +781,7 @@ func (d *Database) GetAttestationsBySource(source string, page, pageSize int) (B
 	if err != nil {
 		return BrowseResult{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var entries []WordEntry
 	for rows.Next() {

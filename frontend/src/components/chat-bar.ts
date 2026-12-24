@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import { invokeApi } from "../api";
 import { WordEntry } from "./result-card";
 
@@ -13,6 +13,7 @@ export interface ChatMessage {
 
 @customElement("eldamo-chat-bar")
 export class EldamoChatBar extends LitElement {
+  @property({ type: Boolean }) hasApiKey = false;
   @state() private messages: ChatMessage[] = [
     {
       id: "welcome-1",
@@ -47,6 +48,28 @@ export class EldamoChatBar extends LitElement {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .key-banner {
+      padding: 0.65rem 1.25rem;
+      background-color: var(--md-sys-color-surface-container-low, rgba(0, 0, 0, 0.15));
+      border-bottom: 1px solid var(--eldamo-surface-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      font-size: 0.83rem;
+      color: var(--eldamo-text-secondary);
     }
 
     .chat-title {
@@ -122,10 +145,16 @@ export class EldamoChatBar extends LitElement {
       border-radius: 12px;
       background-color: var(--md-sys-color-surface-container-high, rgba(255, 255, 255, 0.08));
       border: 1px solid var(--eldamo-surface-border);
+      font-family: inherit;
       font-size: 0.8rem;
       color: var(--eldamo-gold-bright);
       cursor: pointer;
       transition: background-color 0.15s ease;
+    }
+
+    .citation-chip:focus-visible {
+      outline: 2px solid var(--eldamo-gold-bright);
+      outline-offset: 2px;
     }
 
     .citation-chip:hover {
@@ -208,6 +237,10 @@ export class EldamoChatBar extends LitElement {
     }, 50);
   }
 
+  private handleOpenAISettings() {
+    this.dispatchEvent(new CustomEvent("open-ai-settings", { bubbles: true, composed: true }));
+  }
+
   private handleSelectCitation(pageID: number) {
     this.dispatchEvent(
       new CustomEvent("select-entry", {
@@ -223,10 +256,28 @@ export class EldamoChatBar extends LitElement {
       <div class="chat-container">
         <div class="chat-header">
           <h2 class="chat-title">Eldamo Lexicon Assistant</h2>
-          <sl-badge variant="neutral">Lexicon Grounded AI</sl-badge>
+          <div class="header-actions">
+            <sl-badge variant=${this.hasApiKey ? "success" : "neutral"}>
+              ${this.hasApiKey ? "Lexicon Grounded AI · Key Active" : "Offline Lexicon Fallback · No Key"}
+            </sl-badge>
+            <sl-button size="small" variant="default" @click=${this.handleOpenAISettings}>
+              <sl-icon name="key" slot="prefix"></sl-icon>
+              ${this.hasApiKey ? "API Key Settings" : "Add Gemini API Key"}
+            </sl-button>
+          </div>
         </div>
 
-        <div class="message-list">
+        ${!this.hasApiKey
+          ? html`
+              <div class="key-banner">
+                <span>
+                  Optional online AI feature: add your own Gemini API key in Settings for conversational answers, or ask questions now for grounded offline lexicon matches.
+                </span>
+              </div>
+            `
+          : ""}
+
+        <div class="message-list" role="log" aria-live="polite" aria-label="Assistant conversation">
           ${this.messages.map(
             (m) => html`
               ${m.sender === "user"
@@ -247,12 +298,13 @@ export class EldamoChatBar extends LitElement {
                               <span class="citation-label">Referenced Lexicon Entries:</span>
                               ${m.citations.map(
                                 (c) => html`
-                                  <span
+                                  <button
+                                    type="button"
                                     class="citation-chip"
                                     @click=${() => this.handleSelectCitation(c.page_id)}
                                   >
-                                    <sl-icon name="book"></sl-icon> ${c.v} (${c.l})
-                                  </span>
+                                    <sl-icon name="book" aria-hidden="true"></sl-icon> ${c.v} (${c.l})
+                                  </button>
                                 `
                               )}
                             </div>
@@ -276,6 +328,7 @@ export class EldamoChatBar extends LitElement {
         <div class="composer-area">
           <sl-textarea
             class="composer-input"
+            aria-label="Ask the Eldamo Lexicon Assistant"
             placeholder="Ask a question about Elvish words, grammar, roots, or etymologies..."
             .value=${this.inputPrompt}
             @sl-input=${(e: Event) => (this.inputPrompt = (e.target as HTMLInputElement).value)}

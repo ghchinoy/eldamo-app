@@ -15,7 +15,9 @@ const PINNED_KEY = "eldamo_pinned_entries";
 export function getRecentEntries(): HistoryItem[] {
   try {
     const raw = localStorage.getItem(RECENT_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -41,7 +43,9 @@ export function addRecentEntry(entry: WordEntry): HistoryItem[] {
 export function getPinnedEntries(): HistoryItem[] {
   try {
     const raw = localStorage.getItem(PINNED_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -65,6 +69,8 @@ export function togglePinEntry(item: HistoryItem): HistoryItem[] {
 export class EldamoSidebar extends LitElement {
   @property({ type: String }) viewMode: "search" | "browse" | "domain" | "concordance" | "transliterator" | "chat" | "settings" = "search";
   @property({ type: Boolean }) collapsed = false;
+  @property({ type: Boolean }) aiEnabled = true;
+  @property({ type: Boolean }) hasApiKey = false;
 
   @state() private recentList: HistoryItem[] = [];
   @state() private pinnedList: HistoryItem[] = [];
@@ -107,21 +113,58 @@ export class EldamoSidebar extends LitElement {
       display: flex;
       flex-direction: column;
       gap: 0.25rem;
-      margin-bottom: 1.25rem;
+      margin-bottom: 1rem;
       flex-shrink: 0;
+    }
+
+    .nav-group-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--eldamo-text-secondary);
+      padding: 0.35rem 0.75rem 0.15rem 0.75rem;
+      opacity: 0.85;
+    }
+
+    .nav-pill {
+      margin-left: auto;
+      font-size: 0.65rem;
+      padding: 0.08rem 0.4rem;
+      border-radius: 999px;
+      border: 1px solid var(--eldamo-surface-border);
+      color: var(--eldamo-text-secondary);
+      background-color: var(--eldamo-bg);
+    }
+
+    .nav-pill.ready {
+      color: #4ade80;
+      border-color: rgba(34, 197, 94, 0.35);
+      background-color: rgba(34, 197, 94, 0.12);
     }
 
     .nav-item {
       display: flex;
       align-items: center;
       gap: 0.75rem;
+      width: 100%;
       padding: 0.5rem 0.75rem;
       border-radius: 8px;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      text-align: left;
       color: var(--eldamo-text-secondary);
       font-size: 0.9rem;
       font-weight: 500;
       cursor: pointer;
       transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-item:focus-visible,
+    .history-select-btn:focus-visible {
+      outline: 2px solid var(--eldamo-gold-bright);
+      outline-offset: 2px;
     }
 
     .nav-item:hover {
@@ -160,10 +203,22 @@ export class EldamoSidebar extends LitElement {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0.4rem 0.75rem;
+      padding: 0.25rem 0.4rem 0.25rem 0.5rem;
       border-radius: 6px;
       font-size: 0.85rem;
       color: var(--eldamo-text-primary);
+    }
+
+    .history-select-btn {
+      flex: 1;
+      text-align: left;
+      background: transparent;
+      border: none;
+      padding: 0.2rem 0.25rem;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
       cursor: pointer;
     }
 
@@ -183,11 +238,11 @@ export class EldamoSidebar extends LitElement {
 
     .pin-icon {
       opacity: 0;
-      cursor: pointer;
       transition: opacity 0.15s ease;
     }
 
     .history-item:hover .pin-icon,
+    .history-item:focus-within .pin-icon,
     .history-item.pinned .pin-icon {
       opacity: 1;
     }
@@ -271,55 +326,76 @@ export class EldamoSidebar extends LitElement {
           ></sl-icon-button>
         </div>
 
-        <div class="nav-section">
-          <div
+        <nav class="nav-section" aria-label="Primary navigation">
+          <div class="nav-group-label">Offline Lexicon</div>
+          <button
+            type="button"
             class="nav-item ${this.viewMode === "search" ? "active" : ""}"
+            aria-current=${this.viewMode === "search" ? "page" : "false"}
             @click=${() => this.handleModeSelect("search")}
           >
-            <sl-icon name="search"></sl-icon>
+            <sl-icon name="search" aria-hidden="true"></sl-icon>
             <span>Search</span>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
             class="nav-item ${this.viewMode === "browse" ? "active" : ""}"
+            aria-current=${this.viewMode === "browse" ? "page" : "false"}
             @click=${() => this.handleModeSelect("browse")}
           >
-            <sl-icon name="sort-alpha-down"></sl-icon>
+            <sl-icon name="sort-alpha-down" aria-hidden="true"></sl-icon>
             <span>Browse A-Z</span>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
             class="nav-item ${this.viewMode === "domain" ? "active" : ""}"
+            aria-current=${this.viewMode === "domain" ? "page" : "false"}
             @click=${() => this.handleModeSelect("domain")}
           >
-            <sl-icon name="diagram-3"></sl-icon>
+            <sl-icon name="diagram-3" aria-hidden="true"></sl-icon>
             <span>Domains</span>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
             class="nav-item ${this.viewMode === "concordance" ? "active" : ""}"
+            aria-current=${this.viewMode === "concordance" ? "page" : "false"}
             @click=${() => this.handleModeSelect("concordance")}
           >
-            <sl-icon name="book"></sl-icon>
+            <sl-icon name="book" aria-hidden="true"></sl-icon>
             <span>Concordance</span>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
             class="nav-item ${this.viewMode === "transliterator" ? "active" : ""}"
+            aria-current=${this.viewMode === "transliterator" ? "page" : "false"}
             @click=${() => this.handleModeSelect("transliterator")}
           >
-            <sl-icon name="pen"></sl-icon>
+            <sl-icon name="pen" aria-hidden="true"></sl-icon>
             <span>Tengwar</span>
-          </div>
+          </button>
 
-          <div
-            class="nav-item ${this.viewMode === "chat" ? "active" : ""}"
-            @click=${() => this.handleModeSelect("chat")}
-          >
-            <sl-icon name="chat-dots"></sl-icon>
-            <span>Lexicon Assistant</span>
-          </div>
-        </div>
+          ${this.aiEnabled
+            ? html`
+                <div class="nav-group-label" style="margin-top: 0.4rem;">Optional AI</div>
+                <button
+                  type="button"
+                  class="nav-item ${this.viewMode === "chat" ? "active" : ""}"
+                  aria-current=${this.viewMode === "chat" ? "page" : "false"}
+                  @click=${() => this.handleModeSelect("chat")}
+                >
+                  <sl-icon name="chat-dots" aria-hidden="true"></sl-icon>
+                  <span>Lexicon Assistant</span>
+                  <span class="nav-pill ${this.hasApiKey ? "ready" : ""}">
+                    ${this.hasApiKey ? "Online" : "Opt-in"}
+                  </span>
+                </button>
+              `
+            : ""}
+        </nav>
 
         <div class="history-scroll">
           ${this.pinnedList.length > 0
@@ -327,16 +403,17 @@ export class EldamoSidebar extends LitElement {
                 <div class="section-header">Pinned Entries</div>
                 ${this.pinnedList.map(
                   (item) => html`
-                    <div class="history-item pinned" @click=${() => this.handleSelectHistory(item)}>
-                      <div>
+                    <div class="history-item pinned">
+                      <button type="button" class="history-select-btn" @click=${() => this.handleSelectHistory(item)}>
                         <span class="word">${item.v}</span>
                         <span class="lang">(${item.l})</span>
-                      </div>
-                      <sl-icon
+                      </button>
+                      <sl-icon-button
                         class="pin-icon"
                         name="pin-fill"
+                        label="Unpin ${item.v}"
                         @click=${(e: Event) => this.handleTogglePin(e, item)}
-                      ></sl-icon>
+                      ></sl-icon-button>
                     </div>
                   `
                 )}
@@ -348,16 +425,17 @@ export class EldamoSidebar extends LitElement {
                 <div class="section-header">Recent Entries</div>
                 ${this.recentList.map(
                   (item) => html`
-                    <div class="history-item" @click=${() => this.handleSelectHistory(item)}>
-                      <div>
+                    <div class="history-item">
+                      <button type="button" class="history-select-btn" @click=${() => this.handleSelectHistory(item)}>
                         <span class="word">${item.v}</span>
                         <span class="lang">(${item.l})</span>
-                      </div>
-                      <sl-icon
+                      </button>
+                      <sl-icon-button
                         class="pin-icon"
                         name=${isPinned(item.page_id) ? "pin-fill" : "pin"}
+                        label=${isPinned(item.page_id) ? `Unpin ${item.v}` : `Pin ${item.v}`}
                         @click=${(e: Event) => this.handleTogglePin(e, item)}
-                      ></sl-icon>
+                      ></sl-icon-button>
                     </div>
                   `
                 )}

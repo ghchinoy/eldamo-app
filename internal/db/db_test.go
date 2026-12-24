@@ -27,5 +27,5 @@ func TestGetWritableDBPath(t *testing.T) {
 
 func TestResolveDBPathUserDirFallback(t *testing.T) {
 	path := ResolveDBPath()
-	t.Logf("ResolveDBPath resolved to: '%s'", path)
+	t.Logf("ResolveDBPath() resolved to %q", path)
 }

@@ -23,7 +23,7 @@ func main() {
 
 	semverRegex := regexp.MustCompile(`^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$`)
 	if targetVersion == "" || !semverRegex.MatchString(targetVersion) {
-		fmt.Printf("Error: Invalid or missing -version flag '%s'. Expected format: X.Y.Z (e.g. 0.1.4)\n", *versionFlag)
+		fmt.Printf("Error: Invalid or missing -version flag %q. Expected format: X.Y.Z (e.g. 0.1.4)\n", *versionFlag)
 		os.Exit(1)
 	}
 

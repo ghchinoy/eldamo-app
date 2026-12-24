@@ -11,6 +11,8 @@ export class StatusFooter extends LitElement {
   @property({ type: Boolean }) inProgress = false;
   @property({ type: Number }) progressPercent = 0;
   @property({ type: String }) statusText = "";
+  @property({ type: Boolean }) aiEnabled = true;
+  @property({ type: Boolean }) hasApiKey = false;
   @state() private version = "";
 
   async connectedCallback() {
@@ -18,7 +20,7 @@ export class StatusFooter extends LitElement {
     try {
       this.version = await invokeApi<string>("get_app_version");
     } catch {
-      this.version = "0.1.4";
+      this.version = "0.1.5";
     }
   }
 
@@ -84,7 +86,12 @@ export class StatusFooter extends LitElement {
     }
 
     .action-link {
-      color: var(--eldamo-primary);
+      background: transparent;
+      border: none;
+      padding: 0;
+      font-family: inherit;
+      font-size: inherit;
+      color: var(--eldamo-gold-bright);
       cursor: pointer;
       text-decoration: underline;
     }
@@ -92,13 +99,51 @@ export class StatusFooter extends LitElement {
     .action-link:hover {
       color: var(--eldamo-accent);
     }
+
+    .action-link:focus-visible {
+      outline: 2px solid var(--eldamo-gold-bright);
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
+
+    .right-group {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .mode-pill {
+      background: transparent;
+      border: 1px solid var(--eldamo-surface-border);
+      border-radius: 999px;
+      padding: 0.12rem 0.55rem;
+      font-family: inherit;
+      font-size: 0.72rem;
+      color: var(--eldamo-text-secondary);
+      cursor: pointer;
+    }
+
+    .mode-pill:hover {
+      border-color: var(--eldamo-gold-bright);
+      color: var(--eldamo-text-primary);
+    }
+
+    .mode-pill:focus-visible {
+      outline: 2px solid var(--eldamo-gold-bright);
+      outline-offset: 2px;
+    }
   `;
 
   private handleOpenSettings() {
     this.dispatchEvent(new CustomEvent("open-settings", { bubbles: true, composed: true }));
   }
 
+  private handleOpenAISettings() {
+    this.dispatchEvent(new CustomEvent("open-ai-settings", { bubbles: true, composed: true }));
+  }
+
   render() {
+    const hasVectors = Boolean(this.embeddingModel && this.embeddingModel !== "none");
     return html`
       <div class="footer-content">
         ${this.inProgress
@@ -116,20 +161,29 @@ export class StatusFooter extends LitElement {
                       <span class="dot green"></span>
                       <span>
                         <strong>Eldamo DB Active:</strong> ${this.wordCount.toLocaleString()} words
-                        ${this.embeddingModel ? ` (${this.embeddingModel} 768-dim)` : " (FTS5)"}
+                        ${hasVectors ? ` (FTS5 + ${this.embeddingModel})` : " (Offline FTS5 · Non-AI)"}
                       </span>
                     `
                   : html`
                       <span class="dot red"></span>
                       <span>
                         <strong>No Database Loaded:</strong> Search is currently inactive.
-                        <span class="action-link" @click=${this.handleOpenSettings}>Install Database</span>
+                        <button type="button" class="action-link" @click=${this.handleOpenSettings}>Install Database</button>
                       </span>
                     `}
               </div>
 
-              <div>
-                Eldamo App v${this.version || "0.1.4"}
+              <div class="right-group">
+                <button type="button" class="mode-pill" @click=${this.handleOpenAISettings}>
+                  ${!this.aiEnabled
+                    ? "Offline / Non-AI"
+                    : this.hasApiKey
+                    ? "AI Ready (Key Set)"
+                    : "Offline · AI Opt-In"}
+                </button>
+                <div>
+                  Eldamo App v${this.version || "0.1.5"}
+                </div>
               </div>
             `}
       </div>

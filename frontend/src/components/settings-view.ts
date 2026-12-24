@@ -1,6 +1,18 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { invokeApi, loadApiKey, saveApiKey, loadGeminiModel, saveGeminiModel, DBInfo } from "../api";
+import {
+  invokeApi,
+  loadApiKey,
+  saveApiKey,
+  loadGeminiModel,
+  saveGeminiModel,
+  loadAIEnabled,
+  saveAIEnabled,
+  hasVectorEmbeddings,
+  DB_DOWNLOAD_URLS,
+  DBVariant,
+  DBInfo,
+} from "../api";
 import { getThemePreference, setThemePreference, ThemePreference } from "../services/theme";
 
 @customElement("eldamo-settings-view")
@@ -13,12 +25,15 @@ export class EldamoSettingsView extends LitElement {
 
   @property({ type: String }) activeTab: "appearance" | "database" | "apikey" = "appearance";
   @state() private themePref: ThemePreference = "auto";
+  @state() private aiEnabled = true;
   @state() private apiKey = "";
+  @state() private savedHasKey = false;
   @state() private geminiModel = "gemini-3.5-flash-lite";
   @state() private customModelText = "";
-  @state() private dbOption: "fts" | "vectors" = "vectors";
+  @state() private downloadVariant: DBVariant = "fts";
+  @state() private dbOption: "fts" | "vectors" = "fts";
   @state() private customDbUrl = "";
-  @state() private savedNotice = false;
+  @state() private savedNotice = "";
 
   static styles = css`
     :host {
@@ -43,7 +58,7 @@ export class EldamoSettingsView extends LitElement {
       display: flex;
       flex-direction: column;
       gap: 0.35rem;
-      shrink: 0;
+      flex-shrink: 0;
     }
 
     .sub-nav-item {
@@ -54,9 +69,19 @@ export class EldamoSettingsView extends LitElement {
       border-radius: 8px;
       font-size: 0.88rem;
       font-weight: 500;
+      font-family: inherit;
+      text-align: left;
+      width: 100%;
+      background: transparent;
+      border: none;
       color: var(--eldamo-text-secondary);
       cursor: pointer;
       transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .sub-nav-item:focus-visible {
+      outline: 2px solid var(--eldamo-gold-bright);
+      outline-offset: 2px;
     }
 
     .sub-nav-item:hover {
@@ -110,13 +135,60 @@ export class EldamoSettingsView extends LitElement {
       display: flex;
       gap: 0.75rem;
       align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .boundary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .boundary-box {
+      background-color: var(--eldamo-surface);
+      border: 1px solid var(--eldamo-surface-border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      font-size: 0.84rem;
+      color: var(--eldamo-text-secondary);
+      line-height: 1.45;
+    }
+
+    .boundary-box strong {
+      display: block;
+      color: var(--eldamo-text-primary);
+      margin-bottom: 0.25rem;
+    }
+
+    .card-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.5rem;
+    }
+
+    .helper-link {
+      font-size: 0.82rem;
+      color: var(--eldamo-text-secondary);
+    }
+
+    .helper-link a {
+      color: var(--eldamo-gold-bright);
+      text-decoration: underline;
     }
   `;
 
   async connectedCallback() {
     super.connectedCallback();
     this.themePref = getThemePreference();
+    this.aiEnabled = loadAIEnabled();
     this.apiKey = await loadApiKey();
+    this.savedHasKey = Boolean(this.apiKey.trim());
+    this.downloadVariant = this.aiEnabled ? "vectors" : "fts";
+    this.dbOption = this.savedHasKey && this.aiEnabled ? "vectors" : "fts";
     const savedModel = await loadGeminiModel();
     if (savedModel === "gemini-3.5-flash-lite" || savedModel === "gemini-3.6-flash") {
       this.geminiModel = savedModel;
@@ -128,23 +200,61 @@ export class EldamoSettingsView extends LitElement {
     }
   }
 
+  private emitAIConfigChanged() {
+    this.dispatchEvent(
+      new CustomEvent("ai-config-changed", {
+        detail: {
+          aiEnabled: this.aiEnabled,
+          hasApiKey: this.savedHasKey,
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   private handleThemeChange(pref: ThemePreference) {
     this.themePref = pref;
     setThemePreference(pref);
   }
 
+  private handleAIEnabledChange(e: Event) {
+    const target = e.target as HTMLInputElement;
+    this.aiEnabled = target.checked;
+    saveAIEnabled(this.aiEnabled);
+    this.emitAIConfigChanged();
+  }
+
   private handleSaveAIConfig() {
-    saveApiKey(this.apiKey);
+    const trimmedKey = this.apiKey.trim();
+    saveApiKey(trimmedKey);
+    this.apiKey = trimmedKey;
+    this.savedHasKey = Boolean(trimmedKey);
     const targetModel = this.geminiModel === "custom" ? this.customModelText.trim() : this.geminiModel;
     saveGeminiModel(targetModel || "gemini-3.5-flash-lite");
-    this.savedNotice = true;
+    this.emitAIConfigChanged();
+    this.showSavedNotice(trimmedKey ? "API key & model saved!" : "Settings saved (no API key set).");
+  }
+
+  private handleClearApiKey() {
+    this.apiKey = "";
+    saveApiKey("");
+    this.savedHasKey = false;
+    this.emitAIConfigChanged();
+    this.showSavedNotice("Gemini API key cleared.");
+  }
+
+  private showSavedNotice(msg: string) {
+    this.savedNotice = msg;
     setTimeout(() => {
-      this.savedNotice = false;
-    }, 2500);
+      if (this.savedNotice === msg) {
+        this.savedNotice = "";
+      }
+    }, 2800);
   }
 
   private handleDownloadDb() {
-    const url = this.customDbUrl.trim() ? this.customDbUrl.trim() : null;
+    const url = this.customDbUrl.trim() || DB_DOWNLOAD_URLS[this.downloadVariant];
     invokeApi("start_download_db", { url }).catch((err) => console.error("Download DB error:", err));
   }
 
@@ -156,30 +266,39 @@ export class EldamoSettingsView extends LitElement {
   render() {
     return html`
       <div class="settings-shell">
-        <div class="sub-nav">
-          <div
+        <div class="sub-nav" role="tablist" aria-label="Settings sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected=${this.activeTab === "appearance" ? "true" : "false"}
             class="sub-nav-item ${this.activeTab === "appearance" ? "active" : ""}"
             @click=${() => (this.activeTab = "appearance")}
           >
-            <sl-icon name="palette"></sl-icon>
+            <sl-icon name="palette" aria-hidden="true"></sl-icon>
             <span>Appearance</span>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
+            role="tab"
+            aria-selected=${this.activeTab === "database" ? "true" : "false"}
             class="sub-nav-item ${this.activeTab === "database" ? "active" : ""}"
             @click=${() => (this.activeTab = "database")}
           >
-            <sl-icon name="database"></sl-icon>
+            <sl-icon name="database" aria-hidden="true"></sl-icon>
             <span>Database</span>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
+            role="tab"
+            aria-selected=${this.activeTab === "apikey" ? "true" : "false"}
             class="sub-nav-item ${this.activeTab === "apikey" ? "active" : ""}"
             @click=${() => (this.activeTab = "apikey")}
           >
-            <sl-icon name="key"></sl-icon>
-            <span>Gemini AI</span>
-          </div>
+            <sl-icon name="key" aria-hidden="true"></sl-icon>
+            <span>AI &amp; API Key</span>
+          </button>
         </div>
 
         <div class="content-area">
@@ -224,7 +343,13 @@ export class EldamoSettingsView extends LitElement {
                   ${this.dbInfo?.exists
                     ? html`
                         <div style="font-size: 0.85rem; color: var(--eldamo-text-secondary); display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--eldamo-surface-border);">
-                          <div><strong style="color: var(--eldamo-text-primary);">Eldamo Dataset Version:</strong> v${this.dbInfo.dataset_version || "0.8.13"}</div>
+                          <div>
+                            <strong style="color: var(--eldamo-text-primary);">Edition:</strong>
+                            ${hasVectorEmbeddings(this.dbInfo)
+                              ? html`FTS5 + AI Vectors (${this.dbInfo.embedding_model}, 768-dim)`
+                              : html`Offline FTS5 Only (Non-AI)`}
+                          </div>
+                          <div><strong style="color: var(--eldamo-text-primary);">Eldamo Dataset Version:</strong> v${this.dbInfo.dataset_version || "0.8.14"}</div>
                           ${this.dbInfo.built_at ? html`<div><strong style="color: var(--eldamo-text-primary);">Database Built At:</strong> ${this.dbInfo.built_at}</div>` : ""}
                           ${this.dbInfo.dataset_sha256 ? html`<div><strong style="color: var(--eldamo-text-primary);">Dataset SHA256:</strong> <code style="font-size: 0.78rem;">${this.dbInfo.dataset_sha256.substring(0, 16)}...</code></div>` : ""}
                         </div>
@@ -248,17 +373,32 @@ export class EldamoSettingsView extends LitElement {
                 <div class="card">
                   <h3 class="card-title">Download Prebuilt Database</h3>
                   <div class="card-desc">
-                    Download precompiled SQLite database containing FTS5 BM25 search indices and prebuilt 768-dim vector embeddings.
+                    Choose between the compact 100% offline/non-AI dictionary database or the full AI-ready database with precomputed semantic vectors.
                   </div>
 
                   <div class="form-row">
+                    <sl-radio-group
+                      label="Database Edition"
+                      .value=${this.downloadVariant}
+                      @sl-change=${(e: Event) => (this.downloadVariant = (e.target as HTMLInputElement).value as DBVariant)}
+                    >
+                      <sl-radio value="fts">
+                        Offline / Non-AI Edition (~15 MB) — Complete lexicon, FTS5 search, etymology, concordance &amp; Tengwar
+                      </sl-radio>
+                      <sl-radio value="vectors">
+                        Full AI-Ready Edition (~114 MB) — Everything offline plus 768-dim Gemini semantic vectors
+                      </sl-radio>
+                    </sl-radio-group>
+
                     <sl-input
-                      placeholder="Custom Release Download URL (Optional)"
+                      label="Custom Release Download URL (Optional, HTTPS)"
+                      placeholder="Leave blank to use selected edition above"
                       .value=${this.customDbUrl}
                       @sl-input=${(e: Event) => (this.customDbUrl = (e.target as HTMLInputElement).value)}
                     ></sl-input>
                     <sl-button variant="primary" ?disabled=${this.inProgress} @click=${this.handleDownloadDb}>
-                      <sl-icon name="download" slot="prefix"></sl-icon> Start Download
+                      <sl-icon name="download" slot="prefix"></sl-icon>
+                      Download ${this.downloadVariant === "fts" ? "Offline FTS Database" : "Full Vector Database"}
                     </sl-button>
                   </div>
                 </div>
@@ -266,16 +406,17 @@ export class EldamoSettingsView extends LitElement {
                 <div class="card">
                   <h3 class="card-title">Rebuild Database From Source XML</h3>
                   <div class="card-desc">
-                    Build a fresh database locally from upstream <code>eldamo-data.xml</code>.
+                    Build a fresh database locally from upstream <code>eldamo-data.xml</code> (refreshes from upstream when online, or reuses cached XML when offline).
                   </div>
 
                   <div class="form-row">
                     <sl-radio-group
-                      value=${this.dbOption}
+                      label="Database Build Mode"
+                      .value=${this.dbOption}
                       @sl-change=${(e: Event) => (this.dbOption = (e.target as HTMLInputElement).value as "fts" | "vectors")}
                     >
-                      <sl-radio value="vectors">FTS5 + Gemini Vector Embeddings (Recommended)</sl-radio>
-                      <sl-radio value="fts">FTS5 Keyword Search Only (Faster)</sl-radio>
+                      <sl-radio value="fts">FTS5 Keyword Search Only (100% offline, ~2 seconds, no API key)</sl-radio>
+                      <sl-radio value="vectors">FTS5 + Gemini Vector Embeddings (requires Gemini API key)</sl-radio>
                     </sl-radio-group>
 
                     <sl-button variant="default" ?disabled=${this.inProgress} @click=${this.handleBuildDb}>
@@ -289,27 +430,67 @@ export class EldamoSettingsView extends LitElement {
           ${this.activeTab === "apikey"
             ? html`
                 <div class="card">
-                  <h3 class="card-title">Gemini API Key & Model Configuration</h3>
+                  <div class="card-header-row">
+                    <h3 class="card-title" style="margin: 0;">Offline Core vs. Optional AI Features</h3>
+                    <sl-badge variant=${this.aiEnabled ? "primary" : "neutral"}>
+                      ${this.aiEnabled ? "Optional AI Enabled" : "Strict Offline / Non-AI Mode"}
+                    </sl-badge>
+                  </div>
                   <div class="card-desc">
-                    Configure your Gemini API key and model preferences for vector search and the Lexicon Assistant. An API key is optional — if omitted or if a model error occurs, search results are shown as a fallback.
+                    Eldamo is designed to work 100% offline without AI or accounts. Toggle optional AI features below depending on how you want to use the app.
+                  </div>
+
+                  <div class="boundary-grid">
+                    <div class="boundary-box">
+                      <strong>Always Offline &amp; Non-AI</strong>
+                      Exact FTS5 search, A–Z browse, semantic domains, source concordance, Tengwar transliterator, and the etymology inspector run strictly on-disk.
+                    </div>
+                    <div class="boundary-box">
+                      <strong>Optional Online AI (Requires Key)</strong>
+                      Semantic concept vector search and the Lexicon Grounded AI Assistant call the Google Gemini API using your own API key.
+                    </div>
+                  </div>
+
+                  <sl-switch
+                    .checked=${this.aiEnabled}
+                    @sl-change=${this.handleAIEnabledChange}
+                  >
+                    Show optional AI features (Semantic Vector Search &amp; Lexicon Assistant)
+                  </sl-switch>
+                </div>
+
+                <div class="card">
+                  <div class="card-header-row">
+                    <h3 class="card-title" style="margin: 0;">Gemini API Key &amp; Model Configuration</h3>
+                    <sl-badge variant=${this.savedHasKey ? "success" : "neutral"}>
+                      ${this.savedHasKey ? "API Key Configured" : "No API Key Set"}
+                    </sl-badge>
+                  </div>
+                  <div class="card-desc">
+                    Your Gemini API key is stored locally on your machine (mode <code>0600</code>) and sent only to <code>generativelanguage.googleapis.com</code> when you run a semantic search or ask the Lexicon Assistant.
                   </div>
 
                   <div class="form-row">
-                    <label style="font-size: 0.85rem; font-weight: 600; color: var(--eldamo-text-primary);">Gemini API Key</label>
                     <sl-input
+                      label="Gemini API Key"
                       type="password"
                       placeholder="AIzaSy..."
                       .value=${this.apiKey}
                       @sl-input=${(e: Event) => (this.apiKey = (e.target as HTMLInputElement).value)}
                       password-toggle
                     ></sl-input>
+                    <div class="helper-link">
+                      Need a key? Create one at
+                      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+                      Leaving this blank keeps Eldamo completely offline.
+                    </div>
 
-                    <label style="font-size: 0.85rem; font-weight: 600; color: var(--eldamo-text-primary); margin-top: 0.5rem;">Lexicon Assistant Model</label>
                     <sl-select
+                      label="Lexicon Assistant Model"
                       .value=${this.geminiModel}
                       @sl-change=${(e: Event) => (this.geminiModel = (e.target as HTMLInputElement).value)}
                     >
-                      <sl-option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast & low-cost — Recommended)</sl-option>
+                      <sl-option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast &amp; low-cost — Recommended)</sl-option>
                       <sl-option value="gemini-3.6-flash">gemini-3.6-flash (Higher quality)</sl-option>
                       <sl-option value="custom">Custom model ID...</sl-option>
                     </sl-select>
@@ -317,6 +498,7 @@ export class EldamoSettingsView extends LitElement {
                     ${this.geminiModel === "custom"
                       ? html`
                           <sl-input
+                            label="Custom Model ID"
                             placeholder="e.g. gemini-3.1-flash-lite-preview"
                             .value=${this.customModelText}
                             @sl-input=${(e: Event) => (this.customModelText = (e.target as HTMLInputElement).value)}
@@ -326,9 +508,16 @@ export class EldamoSettingsView extends LitElement {
 
                     <div class="btn-group" style="margin-top: 0.5rem;">
                       <sl-button variant="primary" @click=${this.handleSaveAIConfig}>
-                        <sl-icon name="check-lg" slot="prefix"></sl-icon> Save Settings
+                        <sl-icon name="check-lg" slot="prefix"></sl-icon> Save AI Settings
                       </sl-button>
-                      ${this.savedNotice ? html`<sl-badge variant="success">Saved!</sl-badge>` : ""}
+                      ${this.savedHasKey || this.apiKey
+                        ? html`
+                            <sl-button variant="default" @click=${this.handleClearApiKey}>
+                              <sl-icon name="trash" slot="prefix"></sl-icon> Clear API Key
+                            </sl-button>
+                          `
+                        : ""}
+                      ${this.savedNotice ? html`<sl-badge variant="success">${this.savedNotice}</sl-badge>` : ""}
                     </div>
                   </div>
                 </div>

@@ -42,7 +42,7 @@ Welcome to the developer documentation for **Eldamo App**, a cross-platform desk
 
 The database co-locates structured dictionary records, an FTS5 full-text index, and `sqlite-vec` `vec0` virtual tables inside a single portable SQLite file (`eldamo.db`).
 
-The application backend uses **Wails v2** (specifically v2.13.0) to bind Go methods to TypeScript frontend handlers.
+The application backend uses **Wails v2** (`v2.17.4`) to bind Go methods to TypeScript frontend handlers.
 
 ---
 
@@ -63,7 +63,7 @@ Eldamo App uses Lit Web Components arranged in a responsive CSS Grid shell (`264
 - **`<eldamo-domain-bar>`**: Semantic domain group and category picker (`src/components/domain-bar.ts`).
 - **`<eldamo-concordance-bar>`**: Bibliographic source citation selector and root stem input (`src/components/concordance-bar.ts`).
 - **`<eldamo-transliterator-bar>`**: Glaemscribe Tengwar transliteration tool view (`src/components/transliterator-bar.ts`).
-- **`<eldamo-chat-bar>`**: RAG-grounded Lexicon Assistant Q&A interface (`src/components/chat-bar.ts`).
+- **`<eldamo-chat-bar>`**: Lexicon-grounded AI Assistant Q&A interface (`src/components/chat-bar.ts`).
 - **`<eldamo-settings-view>`**: Full-page Settings surface for Appearance, Database management, and Gemini API Key (`src/components/settings-view.ts`).
 - **`<eldamo-right-rail>`**: Side-by-side inspector panel for word details, Tengwar, etymological derivations, cognates, children, and attestations (`src/components/right-rail.ts`).
 - **`<eldamo-result-card>`**: Dictionary entry card rendering live Tengwar transliterated headwords (`src/components/result-card.ts`).
@@ -74,9 +74,9 @@ Eldamo App uses Lit Web Components arranged in a responsive CSS Grid shell (`264
 
 ### Prerequisites
 
-- **Go toolchain** (1.22+): `go version`
-- **Wails v2 CLI** (`v2.13.0`): `go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0`
-- **Node.js** (v18+ or v20+): `node --version`
+- **Go toolchain** (`1.27.5+`): `go version`
+- **Wails v2 CLI** (`v2.17.4`): `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4`
+- **Node.js** (`>=22.23.4`): `node --version`
 
 ### Quickstart
 
@@ -102,21 +102,35 @@ make dev
 
 ## 4. Database Pipeline & Makefile Commands
 
-The build system supports custom XML dataset locations via the `ELDAMO_XML_PATH` environment variable and two embedding generation modes (Gemini API Key vs Google Cloud Vertex AI ADC).
+Eldamo separates **app builds** from **database builds** and separates **100% offline/non-AI features** from **optional AI embeddings**:
+
+- **Contributors who only want to build/develop the app** do not need an AI API key or a full embedding build — run `make fetch-db` to download a prebuilt database from GitHub Releases (or `make build-db-fts` for a 2-second offline FTS-only build).
+- **Maintainers syncing upstream `pfstrack/eldamo` updates** run `make sync-db`, which incrementally seeds embeddings directly from the existing `dist/eldamo.db` (only calling the API for added/modified words), validates vector coverage (`>= 99.5%`), runs `make eval`, and packages both `dist/eldamo-db-fts.zip` (non-AI) and `dist/eldamo-db.zip` (FTS5 + 768-dim vectors).
 
 ```bash
-# Download XML from upstream pfstrack/eldamo repository (defaults to data/eldamo-data.xml)
-make fetch-xml
+# Option A (Fastest): Download a published prebuilt DB from GitHub Releases (no API key needed)
+make fetch-db                   # Full vector + FTS5 DB (eldamo-db.zip)
+make fetch-db DB_VARIANT=fts    # Compact 100% offline / non-AI DB (eldamo-db-fts.zip)
 
-# Build structured + FTS5 database (fast, offline, no API key required)
+# Option B (100% Offline, Non-AI): Build FTS5 database locally from XML (~2 seconds)
+make fetch-xml
 make build-db-fts
 
-# Build full 768-dim vector database using Gemini Developer API Key
+# Check if upstream pfstrack/eldamo XML changed vs active DB
+make check-dataset-update
+
+# Preview added/modified/removed entries & API calls required (no writes or API calls)
+make build-db-dry-run
+
+# Build incremental 768-dim vector database (seeds from existing dist/eldamo.db)
 export GEMINI_API_KEY="your-api-key"
 make build-db
 
-# Build full 768-dim vector database using Google Cloud Vertex AI (ADC authentication)
+# Or use Google Cloud Vertex AI (ADC authentication, same gemini-embedding-2 model)
 make build-db-vertex
+
+# End-to-end maintainer sync (fetch XML -> FTS & Vector DBs -> eval -> release zips)
+make sync-db                    # or: VERTEX=1 make sync-db
 
 # Run search quality benchmark suite (MRR, Recall@5, Recall@10)
 make eval

@@ -140,6 +140,35 @@ export class WelcomeModal extends LitElement {
       color: var(--eldamo-text-primary) !important;
     }
 
+    .tier-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .tier-card {
+      background-color: var(--eldamo-bg);
+      border: 1px solid var(--eldamo-surface-border);
+      border-radius: 8px;
+      padding: 0.8rem 0.9rem;
+      font-size: 0.84rem;
+      line-height: 1.45;
+      color: var(--eldamo-text-secondary);
+    }
+
+    .tier-card strong {
+      display: block;
+      color: var(--eldamo-gold-bright);
+      margin-bottom: 0.25rem;
+      font-size: 0.88rem;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
     .opt-out {
       margin-top: 0.5rem;
       font-size: 0.85rem;
@@ -148,22 +177,35 @@ export class WelcomeModal extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.dontShowAgain = localStorage.getItem("eldamo_hide_welcome") === "true";
+    try {
+      this.dontShowAgain = localStorage.getItem("eldamo_hide_welcome") === "true";
+    } catch {
+      this.dontShowAgain = false;
+    }
   }
 
   private handleOptOutChange(e: Event) {
     const target = e.target as HTMLInputElement;
     this.dontShowAgain = target.checked;
-    if (this.dontShowAgain) {
-      localStorage.setItem("eldamo_hide_welcome", "true");
-    } else {
-      localStorage.removeItem("eldamo_hide_welcome");
+    try {
+      if (this.dontShowAgain) {
+        localStorage.setItem("eldamo_hide_welcome", "true");
+      } else {
+        localStorage.removeItem("eldamo_hide_welcome");
+      }
+    } catch {
+      // ignore storage errors
     }
   }
 
   private handleOpenDownloader() {
     this.handleClose();
     this.dispatchEvent(new CustomEvent("open-downloader", { bubbles: true, composed: true }));
+  }
+
+  private handleOpenAISettings() {
+    this.handleClose();
+    this.dispatchEvent(new CustomEvent("open-ai-settings", { bubbles: true, composed: true }));
   }
 
   private handleClose() {
@@ -179,12 +221,23 @@ export class WelcomeModal extends LitElement {
             <div class="logo-badge">E</div>
             <div>
               <h2 class="title">Eldamo Lexicon</h2>
-              <div class="subtitle">Offline Tolkien Elvish Dictionary & Vector Search</div>
+              <div class="subtitle">Offline Tolkien Elvish Dictionary &amp; Optional AI Tools</div>
             </div>
           </div>
 
           <div class="description">
-            Eldamo is a comprehensive lexicon for J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Primitive Elvish, Adûnaic, and 44 other dialects). It features full-text keyword search and AI vector similarity search using Gemini Embedding 2.
+            Eldamo is a desktop lexicon for J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Primitive Elvish, Adûnaic, and 44 other varieties). Core dictionary tools run 100% offline with zero AI or accounts required.
+          </div>
+
+          <div class="tier-grid">
+            <div class="tier-card">
+              <strong>100% Offline Core (Non-AI)</strong>
+              Keyword search (FTS5), A–Z browse, domains, source concordance, Tengwar script, and etymology rail. Compact ~15 MB database.
+            </div>
+            <div class="tier-card">
+              <strong>Optional Online AI</strong>
+              Semantic concept search &amp; Lexicon Grounded AI Assistant. Opt-in via the ~114 MB vector DB and your own Gemini API key.
+            </div>
           </div>
 
           <div class="status-card">
@@ -209,17 +262,29 @@ export class WelcomeModal extends LitElement {
               ? html`
                   <div class="action-banner">
                     <span style="font-size: 0.85rem; color: var(--eldamo-text-secondary);">
-                      To start searching the lexicon, download the pre-built 768-dim vector database (~150MB) or build locally from XML.
+                      Choose the compact Offline/Non-AI database (~15 MB) or the Full AI-Ready Vector database (~114 MB) in Settings, or build locally from XML.
                     </span>
-                    <sl-button variant="primary" size="small" @click=${this.handleOpenDownloader}>
-                      <sl-icon name="cloud-download" slot="prefix"></sl-icon>
-                      Download / Install Database
-                    </sl-button>
+                    <div class="action-row">
+                      <sl-button variant="primary" size="small" @click=${this.handleOpenDownloader}>
+                        <sl-icon name="cloud-download" slot="prefix"></sl-icon>
+                        Choose &amp; Install Database
+                      </sl-button>
+                      <sl-button variant="default" size="small" @click=${this.handleOpenAISettings}>
+                        <sl-icon name="key" slot="prefix"></sl-icon>
+                        Configure Optional AI / API Key
+                      </sl-button>
+                    </div>
                   </div>
                 `
               : html`
-                  <div style="font-size: 0.85rem; color: var(--eldamo-text-secondary);">
-                    Database file active at <code>${this.dbPath || "dist/eldamo.db"}</code>.
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                    <span style="font-size: 0.85rem; color: var(--eldamo-text-secondary);">
+                      Database active at <code>${this.dbPath || "dist/eldamo.db"}</code>.
+                    </span>
+                    <sl-button variant="default" size="small" @click=${this.handleOpenAISettings}>
+                      <sl-icon name="key" slot="prefix"></sl-icon>
+                      AI &amp; API Key Settings
+                    </sl-button>
                   </div>
                 `}
           </div>

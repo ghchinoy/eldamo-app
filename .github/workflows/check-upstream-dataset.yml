@@ -1,0 +1,100 @@
+name: Check Upstream Eldamo Dataset
+
+on:
+  schedule:
+    # Weekly on Mondays at 14:00 UTC
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-dataset:
+    name: Compare pfstrack/eldamo XML vs Published DB
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Download Published DB for Comparison
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p dist tmp-db
+          for tag in dataset-latest latest; do
+            for asset in eldamo-db-fts.zip eldamo-db.zip; do
+              if [ "$tag" = "latest" ]; then
+                if gh release download --pattern "$asset" --dir tmp-db 2>/dev/null; then
+                  unzip -o -q "tmp-db/$asset" -d tmp-db
+                  break 2
+                fi
+              else
+                if gh release download "$tag" --pattern "$asset" --dir tmp-db 2>/dev/null; then
+                  unzip -o -q "tmp-db/$asset" -d tmp-db
+                  break 2
+                fi
+              fi
+            done
+          done
+          DB_FILE="$(find tmp-db -maxdepth 2 -name '*.db' | head -n 1 || true)"
+          if [ -n "$DB_FILE" ]; then
+            mv "$DB_FILE" dist/eldamo.db
+          fi
+
+      - name: Check Upstream Dataset Update
+        id: check
+        run: |
+          set +e
+          OUTPUT="$(ELDAMO_DB_PATH=dist/eldamo.db go run -tags "sqlite_fts5" ./cmd/builder -check-update -exit-code 2>&1)"
+          EXIT_CODE=$?
+          set -e
+          echo "$OUTPUT"
+          {
+            echo "status_code=$EXIT_CODE"
+            echo "report<<EOF"
+            echo "$OUTPUT"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$EXIT_CODE" -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Open or Update Dataset Sync Issue
+        if: steps.check.outputs.status_code == '2'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT: ${{ steps.check.outputs.report }}
+        run: |
+          TITLE="Upstream Eldamo dataset update available"
+          EXISTING="$(gh issue list --state open --search "$TITLE in:title" --json number -q '.[0].number')"
+          BODY="$(cat <<'EOF'
+          An upstream update was detected in `pfstrack/eldamo` (`eldamo-data.xml`).
+
+          ```text
+          __REPORT__
+          ```
+
+          ### Maintainer Sync Steps
+          ```bash
+          make fetch-db          # ensure local dist/eldamo.db seeds incremental vectors
+          make build-db-dry-run  # preview word diff & embedding calls needed
+          make sync-db           # build FTS-only + incremental vector DBs, run eval, and zip
+          gh release upload dataset-latest dist/eldamo-db.zip dist/eldamo-db-fts.zip --clobber
+          ```
+          EOF
+          )"
+          BODY="${BODY/__REPORT__/$REPORT}"
+
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi

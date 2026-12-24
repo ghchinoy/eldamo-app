@@ -118,7 +118,7 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
       return (await app.SearchVector(args?.query_vector, args?.limit ?? null)) as T;
     }
     if (cmd === "browse_words") {
-      return (await app.BrowseWords(args?.letter ?? null, args?.lang ?? null, args?.page ?? null, args?.page_size ?? null)) as T;
+      return (await app.BrowseWords(args?.letter ?? null, args?.lang ?? null, args?.page ?? null, args?.page_size ?? args?.pageSize ?? null)) as T;
     }
     if (cmd === "get_entry") {
       const pid = Number(args?.page_id ?? args?.pageId);
@@ -164,6 +164,36 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
 
   console.warn(`[Web Dev Mode] IPC not active. Using mock fallback for '${cmd}'.`);
   return getMockResponse<T>(cmd, args);
+}
+
+export const DB_DOWNLOAD_URLS = {
+  fts: "https://github.com/ghchinoy/eldamo-app/releases/latest/download/eldamo-db-fts.zip",
+  vectors: "https://github.com/ghchinoy/eldamo-app/releases/latest/download/eldamo-db.zip",
+} as const;
+
+export type DBVariant = keyof typeof DB_DOWNLOAD_URLS;
+
+const AI_ENABLED_KEY = "eldamo_ai_enabled";
+
+export function loadAIEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(AI_ENABLED_KEY);
+    return raw === null ? true : raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function saveAIEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(AI_ENABLED_KEY, enabled ? "true" : "false");
+  } catch (e) {
+    console.error("Failed to save AI preference to localStorage:", e);
+  }
+}
+
+export function hasVectorEmbeddings(info?: DBInfo | null): boolean {
+  return Boolean(info?.exists && info.embedding_model && info.embedding_model !== "none");
 }
 
 export function saveApiKey(key: string): void {
@@ -281,7 +311,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     } as unknown as T;
   }
   if (cmd === "get_app_version") {
-    return "0.1.4" as unknown as T;
+    return "0.1.5" as unknown as T;
   }
   if (cmd === "get_gemini_model") {
     return "gemini-3.5-flash-lite" as unknown as T;

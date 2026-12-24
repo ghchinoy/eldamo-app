@@ -1,6 +1,21 @@
 import { LitElement, html, css } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { invokeApi, onDBProgress, onAppNotification, onOpenAbout, onOpenConfig, BrowseResult, DBInfo, ProgressEvent, NotificationEvent, CategoryGroup, SourceMeta } from "../api";
+import {
+  invokeApi,
+  onDBProgress,
+  onAppNotification,
+  onOpenAbout,
+  onOpenConfig,
+  loadAIEnabled,
+  loadApiKey,
+  hasVectorEmbeddings,
+  BrowseResult,
+  DBInfo,
+  ProgressEvent,
+  NotificationEvent,
+  CategoryGroup,
+  SourceMeta,
+} from "../api";
 import "./header";
 import "./sidebar";
 import "./right-rail";
@@ -60,6 +75,8 @@ export class EldamoApp extends LitElement {
   @state() private welcomeOpen = false;
   @state() private loading = false;
   @state() private dbMissing = false;
+  @state() private aiEnabled = true;
+  @state() private hasApiKey = false;
 
   // Live DB progress state
   @state() private dbInfo: DBInfo = {
@@ -79,6 +96,11 @@ export class EldamoApp extends LitElement {
   private unbindOpenAbout: (() => void) | null = null;
   private unbindOpenConfig: (() => void) | null = null;
   private handleGlobalKeyDown: ((e: KeyboardEvent) => void) | null = null;
+  private searchSeq = 0;
+  private browseSeq = 0;
+  private domainSeq = 0;
+  private concordanceSeq = 0;
+  private detailSeq = 0;
 
   static styles = css`
     :host {
@@ -187,9 +209,17 @@ export class EldamoApp extends LitElement {
   `;
 
   async firstUpdated() {
+    // Load Offline/AI boundary preference & API key presence
+    this.aiEnabled = loadAIEnabled();
+    this.hasApiKey = Boolean((await loadApiKey()).trim());
+
     // Show welcome modal if not explicitly hidden
-    if (localStorage.getItem("eldamo_hide_welcome") !== "true") {
-      this.welcomeOpen = true;
+    try {
+      if (localStorage.getItem("eldamo_hide_welcome") !== "true") {
+        this.welcomeOpen = true;
+      }
+    } catch {
+      // ignore storage errors
     }
 
     await this.fetchDBInfo();
@@ -271,8 +301,11 @@ export class EldamoApp extends LitElement {
       variant: level === "error" ? "danger" : level === "warning" ? "warning" : "primary",
       closable: true,
       duration: 4500,
-      innerHTML: `<sl-icon name="${level === "error" ? "exclamation-octagon" : "exclamation-triangle"}" slot="icon"></sl-icon>${message}`,
     });
+    const icon = document.createElement("sl-icon");
+    icon.setAttribute("name", level === "error" ? "exclamation-octagon" : "exclamation-triangle");
+    icon.setAttribute("slot", "icon");
+    alert.append(icon, document.createTextNode(message));
     document.body.append(alert);
     (alert as any).toast();
   }
@@ -289,7 +322,8 @@ export class EldamoApp extends LitElement {
 
   private async loadLanguages() {
     try {
-      this.languages = await invokeApi("get_languages");
+      const langs = await invokeApi<Array<{ id: string; name: string }>>("get_languages");
+      this.languages = Array.isArray(langs) ? langs : [];
       this.dbMissing = false;
     } catch (e: unknown) {
       console.warn("Language loading error:", e);
@@ -301,7 +335,8 @@ export class EldamoApp extends LitElement {
 
   private async loadCategories() {
     try {
-      this.categoryGroups = await invokeApi<CategoryGroup[]>("get_category_tree");
+      const groups = await invokeApi<CategoryGroup[]>("get_category_tree");
+      this.categoryGroups = Array.isArray(groups) ? groups : [];
       if (this.categoryGroups.length > 0) {
         this.selectedGroupID = this.categoryGroups[0].group_id;
         if (this.categoryGroups[0].categories.length > 0) {
@@ -315,7 +350,8 @@ export class EldamoApp extends LitElement {
 
   private async loadSources() {
     try {
-      this.sourcesList = await invokeApi<SourceMeta[]>("get_sources_list");
+      const sources = await invokeApi<SourceMeta[]>("get_sources_list");
+      this.sourcesList = Array.isArray(sources) ? sources : [];
     } catch (e) {
       console.warn("Error loading sources list:", e);
     }
@@ -341,20 +377,23 @@ export class EldamoApp extends LitElement {
   }
 
   private async executeConcordance(mode: "root" | "source", query: string) {
+    const seq = ++this.concordanceSeq;
     this.loading = true;
     this.concordanceEntries = [];
     try {
-      if (mode === "root") {
-        const res: BrowseResult = await invokeApi("get_concordance", { root: query, page: 1, page_size: 50 });
-        this.concordanceEntries = res.entries;
-      } else {
-        const res: BrowseResult = await invokeApi("get_attestations_by_source", { source: query, page: 1, page_size: 50 });
-        this.concordanceEntries = res.entries;
-      }
+      const res: BrowseResult =
+        mode === "root"
+          ? await invokeApi("get_concordance", { root: query, page: 1, page_size: 50 })
+          : await invokeApi("get_attestations_by_source", { source: query, page: 1, page_size: 50 });
+      if (seq !== this.concordanceSeq) return;
+      this.concordanceEntries = Array.isArray(res?.entries) ? res.entries : [];
     } catch (e) {
+      if (seq !== this.concordanceSeq) return;
       console.error("Concordance query error:", e);
     } finally {
-      this.loading = false;
+      if (seq === this.concordanceSeq) {
+        this.loading = false;
+      }
     }
   }
 
@@ -368,15 +407,20 @@ export class EldamoApp extends LitElement {
   }
 
   private async executeDomainBrowse(catID: string) {
+    const seq = ++this.domainSeq;
     this.loading = true;
     this.domainEntries = [];
     try {
       const res: BrowseResult = await invokeApi("browse_by_category", { cat_id: catID, page: 1, page_size: 50 });
-      this.domainEntries = res.entries;
+      if (seq !== this.domainSeq) return;
+      this.domainEntries = Array.isArray(res?.entries) ? res.entries : [];
     } catch (e) {
+      if (seq !== this.domainSeq) return;
       console.error("Domain browse error:", e);
     } finally {
-      this.loading = false;
+      if (seq === this.domainSeq) {
+        this.loading = false;
+      }
     }
   }
 
@@ -392,8 +436,10 @@ export class EldamoApp extends LitElement {
   }
 
   private async executeSearch(query: string, lang: string, mode: "fts" | "vector") {
+    const seq = ++this.searchSeq;
     if (!query.trim()) {
       this.searchResults = [];
+      this.loading = false;
       return;
     }
 
@@ -401,29 +447,37 @@ export class EldamoApp extends LitElement {
     this.searchResults = [];
     try {
       if (mode === "fts") {
-        this.searchResults = await invokeApi("search_fts", {
+        const res = await invokeApi<SearchResult[]>("search_fts", {
           query: query,
           lang: lang || null,
           speech: null,
           limit: 30,
         });
+        if (seq !== this.searchSeq) return;
+        this.searchResults = Array.isArray(res) ? res : [];
       } else {
-        const rawResults: SearchResult[] = await invokeApi("search_vector_query", {
+        const rawResults = await invokeApi<SearchResult[]>("search_vector_query", {
           query: query,
           limit: 50,
         });
+        if (seq !== this.searchSeq) return;
         // Filter vector search results by similarity threshold
-        this.searchResults = rawResults.filter((r) => r.score >= this.minSimilarity);
+        this.searchResults = Array.isArray(rawResults)
+          ? rawResults.filter((r) => r.score >= this.minSimilarity)
+          : [];
       }
       this.dbMissing = false;
     } catch (e: unknown) {
+      if (seq !== this.searchSeq) return;
       console.error("Search error:", e);
       this.searchResults = [];
       if (typeof e === "string" && e.includes("Database not loaded")) {
         this.dbMissing = true;
       }
     } finally {
-      this.loading = false;
+      if (seq === this.searchSeq) {
+        this.loading = false;
+      }
     }
   }
 
@@ -436,25 +490,30 @@ export class EldamoApp extends LitElement {
   }
 
   private async executeBrowse(letter: string, lang: string, page: number) {
+    const seq = ++this.browseSeq;
     this.loading = true;
     try {
       const res: BrowseResult = await invokeApi("browse_words", {
         letter: letter === "ALL" ? null : letter,
         lang: lang || null,
         page,
-        pageSize: 50,
+        page_size: 50,
       });
-      this.browseEntries = res.entries;
-      this.browseTotal = res.total_count;
-      this.browsePage = res.page;
+      if (seq !== this.browseSeq) return;
+      this.browseEntries = Array.isArray(res?.entries) ? res.entries : [];
+      this.browseTotal = res?.total_count ?? 0;
+      this.browsePage = res?.page ?? page;
       this.dbMissing = false;
     } catch (e: unknown) {
+      if (seq !== this.browseSeq) return;
       console.error("Browse error:", e);
       if (typeof e === "string" && e.includes("Database not loaded")) {
         this.dbMissing = true;
       }
     } finally {
-      this.loading = false;
+      if (seq === this.browseSeq) {
+        this.loading = false;
+      }
     }
   }
 
@@ -462,12 +521,38 @@ export class EldamoApp extends LitElement {
     this.sidebarCollapsed = !this.sidebarCollapsed;
   }
 
+  private handleOpenAISettings() {
+    this.viewMode = "settings";
+    this.settingsTab = "apikey";
+  }
+
+  private handleOpenDBSettings() {
+    this.viewMode = "settings";
+    this.settingsTab = "database";
+  }
+
+  private handleAIConfigChanged(e: CustomEvent<{ aiEnabled: boolean; hasApiKey: boolean }>) {
+    this.aiEnabled = e.detail.aiEnabled;
+    this.hasApiKey = e.detail.hasApiKey;
+    if (!this.aiEnabled) {
+      if (this.searchMode === "vector") {
+        this.searchMode = "fts";
+      }
+      if (this.viewMode === "chat") {
+        this.viewMode = "search";
+      }
+    }
+  }
+
   private async handleSelectEntry(e: CustomEvent) {
     const { page_id } = e.detail;
+    const seq = ++this.detailSeq;
     this.detailLoading = true;
     this.railOpen = true;
     try {
-      this.selectedDetail = await invokeApi("get_entry", { page_id });
+      const detail = await invokeApi<FullEntryDetail | null>("get_entry", { page_id });
+      if (seq !== this.detailSeq) return;
+      this.selectedDetail = detail;
       if (this.selectedDetail?.entry) {
         addRecentEntry(this.selectedDetail.entry);
         const sidebar = this.shadowRoot?.querySelector("eldamo-sidebar") as EldamoSidebar | null;
@@ -476,9 +561,12 @@ export class EldamoApp extends LitElement {
         }
       }
     } catch (err) {
+      if (seq !== this.detailSeq) return;
       console.error("Error fetching entry detail:", err);
     } finally {
-      this.detailLoading = false;
+      if (seq === this.detailSeq) {
+        this.detailLoading = false;
+      }
     }
   }
 
@@ -499,6 +587,8 @@ export class EldamoApp extends LitElement {
           <eldamo-sidebar
             .viewMode=${this.viewMode}
             .collapsed=${this.sidebarCollapsed}
+            .aiEnabled=${this.aiEnabled}
+            .hasApiKey=${this.hasApiKey}
             @mode-change=${this.handleModeChange}
             @toggle-sidebar=${this.handleToggleSidebar}
             @open-settings=${() => (this.viewMode = "settings")}
@@ -520,11 +610,16 @@ export class EldamoApp extends LitElement {
                 ? html`
                     <eldamo-search-bar
                       .query=${this.currentQuery}
-                      .searchLang=${this.searchLang}
+                      .selectedLanguage=${this.searchLang}
                       .searchMode=${this.searchMode}
                       .minSimilarity=${this.minSimilarity}
                       .languages=${this.languages}
+                      .aiEnabled=${this.aiEnabled}
+                      .hasApiKey=${this.hasApiKey}
+                      .hasVectors=${hasVectorEmbeddings(this.dbInfo)}
                       @search-change=${this.handleSearchChange}
+                      @open-ai-settings=${this.handleOpenAISettings}
+                      @open-db-settings=${this.handleOpenDBSettings}
                     ></eldamo-search-bar>
                   `
                 : this.viewMode === "browse"
@@ -563,8 +658,8 @@ export class EldamoApp extends LitElement {
               <sl-icon slot="icon" name="exclamation-triangle"></sl-icon>
               <strong>Eldamo Database Not Found</strong><br />
               The application requires a database file to search entries. Click
-              <sl-button variant="text" size="small" @click=${() => { this.viewMode = "settings"; this.settingsTab = "database"; }}>Settings & DB</sl-button>
-              to download the pre-built vector database (~150MB) or build from local XML.
+              <sl-button variant="text" size="small" @click=${this.handleOpenDBSettings}>Settings &amp; DB</sl-button>
+              to download the compact offline/non-AI database (~15 MB), the full AI vector database (~114 MB), or build locally from XML.
             </sl-alert>
           `
         : ""}
@@ -641,7 +736,13 @@ export class EldamoApp extends LitElement {
           : ""}
 
         ${this.viewMode === "chat"
-          ? html`<eldamo-chat-bar @select-entry=${this.handleSelectEntry}></eldamo-chat-bar>`
+          ? html`
+              <eldamo-chat-bar
+                .hasApiKey=${this.hasApiKey}
+                @select-entry=${this.handleSelectEntry}
+                @open-ai-settings=${this.handleOpenAISettings}
+              ></eldamo-chat-bar>
+            `
           : ""}
 
         ${this.viewMode === "settings"
@@ -655,6 +756,7 @@ export class EldamoApp extends LitElement {
                 .inProgress=${this.inProgress}
                 .progressPercent=${this.progressPercent}
                 .statusText=${this.progressStatusText}
+                @ai-config-changed=${this.handleAIConfigChanged}
               ></eldamo-settings-view>
             `
           : ""}
@@ -677,7 +779,10 @@ export class EldamoApp extends LitElement {
             .inProgress=${this.inProgress}
             .progressPercent=${this.progressPercent}
             .statusText=${this.progressStatusText}
-            @open-settings=${() => (this.viewMode = "settings")}
+            .aiEnabled=${this.aiEnabled}
+            .hasApiKey=${this.hasApiKey}
+            @open-settings=${this.handleOpenDBSettings}
+            @open-ai-settings=${this.handleOpenAISettings}
           ></eldamo-status-footer>
         </div>
 
@@ -700,7 +805,8 @@ export class EldamoApp extends LitElement {
         .dbExists=${this.dbInfo.exists}
         .dbPath=${this.dbInfo.path}
         .wordCount=${this.dbInfo.word_count}
-        @open-downloader=${() => { this.viewMode = "settings"; this.settingsTab = "database"; }}
+        @open-downloader=${this.handleOpenDBSettings}
+        @open-ai-settings=${this.handleOpenAISettings}
         @modal-closed=${() => (this.welcomeOpen = false)}
       ></eldamo-welcome-modal>
     `;

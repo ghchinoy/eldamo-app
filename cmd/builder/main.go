@@ -27,6 +27,122 @@ import (
 	"golang.org/x/oauth2/google"
 )
 
+const (
+	defaultEmbeddingModel = "gemini-embedding-2"
+	embeddingDimensions   = 768
+	upstreamXMLURL        = "https://raw.githubusercontent.com/pfstrack/eldamo/master/src/data/eldamo-data.xml"
+)
+
+type DatasetDiff struct {
+	TotalWords     int
+	Added          int
+	Modified       int
+	Removed        int
+	Unchanged      int
+	CachedVectors  int
+	NeedsEmbedding int
+}
+
+func computeDatasetDiff(words []Word, prevDocs map[int64]string, seedVectors map[string][]float32) DatasetDiff {
+	diff := DatasetDiff{TotalWords: len(words)}
+	seen := make(map[int64]struct{}, len(words))
+
+	for _, w := range words {
+		seen[w.PageID] = struct{}{}
+		prevDoc, existed := prevDocs[w.PageID]
+		if !existed {
+			diff.Added++
+		} else if prevDoc != w.SearchDocument {
+			diff.Modified++
+		} else {
+			diff.Unchanged++
+		}
+
+		if _, ok := seedVectors[w.SearchDocument]; ok {
+			diff.CachedVectors++
+		} else {
+			diff.NeedsEmbedding++
+		}
+	}
+
+	for pid := range prevDocs {
+		if _, stillPresent := seen[pid]; !stillPresent {
+			diff.Removed++
+		}
+	}
+
+	return diff
+}
+
+func deserializeFloat32(raw []byte) ([]float32, bool) {
+	if len(raw) != embeddingDimensions*4 {
+		return nil, false
+	}
+	vec := make([]float32, embeddingDimensions)
+	for i := range embeddingDimensions {
+		bits := binary.LittleEndian.Uint32(raw[i*4 : (i+1)*4])
+		vec[i] = math.Float32frombits(bits)
+	}
+	return vec, true
+}
+
+func loadSeedEmbeddings(seedDBPath, wantModel string) (map[string][]float32, map[int64]string, string, error) {
+	seedVectors := make(map[string][]float32)
+	prevDocs := make(map[int64]string)
+
+	if seedDBPath == "" {
+		return seedVectors, prevDocs, "", nil
+	}
+	if _, err := os.Stat(seedDBPath); os.IsNotExist(err) {
+		return seedVectors, prevDocs, "", nil
+	}
+
+	sqlite_vec.Auto()
+	seedDB, err := sql.Open("sqlite3", seedDBPath+"?mode=ro")
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("open seed database %q: %w", seedDBPath, err)
+	}
+	defer func() { _ = seedDB.Close() }()
+
+	var seedModel string
+	_ = seedDB.QueryRow("SELECT value FROM meta WHERE key = 'embedding_model'").Scan(&seedModel)
+
+	rows, err := seedDB.Query(`
+		SELECT w.page_id, COALESCE(w.search_document, ''), v.embedding
+		FROM words w
+		LEFT JOIN word_vectors v ON w.page_id = v.page_id
+	`)
+	if err != nil {
+		// Fall back if seed DB has no word_vectors table
+		rows, err = seedDB.Query("SELECT page_id, COALESCE(search_document, ''), NULL FROM words")
+		if err != nil {
+			return nil, nil, seedModel, fmt.Errorf("query seed database %q: %w", seedDBPath, err)
+		}
+	}
+	defer func() { _ = rows.Close() }()
+
+	modelMatches := seedModel == "" || seedModel == wantModel
+	for rows.Next() {
+		var pid int64
+		var doc string
+		var raw []byte
+		if err := rows.Scan(&pid, &doc, &raw); err != nil {
+			return nil, nil, seedModel, fmt.Errorf("scan seed row: %w", err)
+		}
+		prevDocs[pid] = doc
+		if modelMatches && doc != "" && len(raw) > 0 {
+			if vec, ok := deserializeFloat32(raw); ok {
+				seedVectors[doc] = vec
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, seedModel, fmt.Errorf("iterate seed rows: %w", err)
+	}
+
+	return seedVectors, prevDocs, seedModel, nil
+}
+
 type Language struct {
 	ID    string
 	Name  string
@@ -108,7 +224,7 @@ func calculateSHA256(filePath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
@@ -348,24 +464,36 @@ func getAttr(tag, name string) string {
 	return tag[start : start+end]
 }
 
-func fetchEmbeddingWithRetry(client *http.Client, endpoint, text string) ([]float32, error) {
-	reqBody := map[string]interface{}{
-		"model": "models/gemini-embedding-2",
-		"content": map[string]interface{}{
+func fetchEmbeddingWithRetry(client *http.Client, endpoint, model, apiKey, text string) ([]float32, error) {
+	reqBody := map[string]any{
+		"model": "models/" + model,
+		"content": map[string]any{
 			"parts": []map[string]string{{"text": text}},
 		},
-		"outputDimensionality": 768,
+		"outputDimensionality": embeddingDimensions,
 	}
-	bodyBytes, _ := json.Marshal(reqBody)
+	bodyBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("marshal embedding request: %w", err)
+	}
 
 	backoff := 1 * time.Second
 	maxRetries := 5
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
-		resp, err := client.Post(endpoint, "application/json", bytes.NewReader(bodyBytes))
+		req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+		if err != nil {
+			return nil, fmt.Errorf("create embedding request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if apiKey != "" {
+			req.Header.Set("x-goog-api-key", apiKey)
+		}
+
+		resp, err := client.Do(req)
 		if err == nil {
 			respBytes, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 
 			if resp.StatusCode == http.StatusOK {
 				var geminiResp struct {
@@ -373,7 +501,7 @@ func fetchEmbeddingWithRetry(client *http.Client, endpoint, text string) ([]floa
 						Values []float32 `json:"values"`
 					} `json:"embedding"`
 				}
-				if err := json.Unmarshal(respBytes, &geminiResp); err == nil && len(geminiResp.Embedding.Values) == 768 {
+				if err := json.Unmarshal(respBytes, &geminiResp); err == nil && len(geminiResp.Embedding.Values) == embeddingDimensions {
 					return geminiResp.Embedding.Values, nil
 				}
 			}
@@ -394,18 +522,31 @@ func fetchEmbeddingWithRetry(client *http.Client, endpoint, text string) ([]floa
 	return nil, fmt.Errorf("failed after %d attempts", maxRetries)
 }
 
-func generateEmbeddingsGemini(apiKey string, words []Word, cachePath string, numWorkers int) (map[int64][]float32, error) {
-	cache := make(map[string][]float32)
+func generateEmbeddingsGemini(apiKey, model string, words []Word, seedVectors map[string][]float32, cachePath string, numWorkers int) (map[int64][]float32, error) {
+	cache := make(map[string][]float32, len(seedVectors))
+	for doc, vec := range seedVectors {
+		cache[doc] = vec
+	}
 	var cacheMu sync.RWMutex
 
-	if data, err := os.ReadFile(cachePath); err == nil {
-		_ = json.Unmarshal(data, &cache)
+	if cachePath != "" {
+		if data, err := os.ReadFile(cachePath); err == nil {
+			var fileCache map[string][]float32
+			if err := json.Unmarshal(data, &fileCache); err == nil {
+				for doc, vec := range fileCache {
+					if _, exists := cache[doc]; !exists && len(vec) == embeddingDimensions {
+						cache[doc] = vec
+					}
+				}
+			}
+		}
 	}
 
-	fmt.Printf("\nGenerating Gemini Embedding 2 (768-dim) across %d concurrent workers for %d entries...\n", numWorkers, len(words))
+	fmt.Printf("\nGenerating Gemini Embeddings (%s, %d-dim) across %d concurrent workers for %d entries (%d pre-seeded)...\n",
+		model, embeddingDimensions, numWorkers, len(words), len(cache))
 
-	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent?key=" + apiKey
-	result := make(map[int64][]float32)
+	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:embedContent", model)
+	result := make(map[int64][]float32, len(words))
 	var resultMu sync.Mutex
 
 	type job struct {
@@ -435,7 +576,7 @@ func generateEmbeddingsGemini(apiKey string, words []Word, cachePath string, num
 					continue
 				}
 
-				emb, err := fetchEmbeddingWithRetry(client, endpoint, j.word.SearchDocument)
+				emb, err := fetchEmbeddingWithRetry(client, endpoint, model, apiKey, j.word.SearchDocument)
 				if err != nil {
 					results <- res{pageID: j.word.PageID, err: err}
 					continue
@@ -456,6 +597,7 @@ func generateEmbeddingsGemini(apiKey string, words []Word, cachePath string, num
 	close(jobs)
 
 	hits := 0
+	fresh := 0
 	completed := 0
 	total := len(words)
 	t0 := time.Now()
@@ -471,6 +613,8 @@ func generateEmbeddingsGemini(apiKey string, words []Word, cachePath string, num
 		} else {
 			if r.cached {
 				hits++
+			} else {
+				fresh++
 			}
 			resultMu.Lock()
 			result[r.pageID] = r.emb
@@ -479,16 +623,21 @@ func generateEmbeddingsGemini(apiKey string, words []Word, cachePath string, num
 
 		completed++
 		if completed%200 == 0 || completed == total {
-			cacheMu.RLock()
-			_ = os.MkdirAll(filepath.Dir(cachePath), 0755)
-			if cacheData, err := json.Marshal(cache); err == nil {
-				_ = os.WriteFile(cachePath, cacheData, 0644)
+			if cachePath != "" && fresh > 0 {
+				cacheMu.RLock()
+				_ = os.MkdirAll(filepath.Dir(cachePath), 0755)
+				if cacheData, err := json.Marshal(cache); err == nil {
+					_ = os.WriteFile(cachePath, cacheData, 0644)
+				}
+				cacheMu.RUnlock()
 			}
-			cacheMu.RUnlock()
 
 			elapsed := time.Since(t0).Seconds()
-			rate := float64(completed) / elapsed
-			fmt.Printf("  Progress: %d/%d (%d from cache) — %.1f entry/s\n", completed, total, hits, rate)
+			rate := 0.0
+			if elapsed > 0 {
+				rate = float64(completed) / elapsed
+			}
+			fmt.Printf("  Progress: %d/%d (%d reused, %d embedded) — %.1f entry/s\n", completed, total, hits, fresh, rate)
 		}
 	}
 
@@ -496,16 +645,16 @@ func generateEmbeddingsGemini(apiKey string, words []Word, cachePath string, num
 		return nil, firstError
 	}
 
-	fmt.Printf("Successfully compiled %d/%d vector embeddings.\n", len(result), total)
-	return result, nil
+	fmt.Printf("Successfully compiled %d/%d vector embeddings (%d reused, %d newly generated).\n", len(result), total, hits, fresh)
+	return result, firstError
 }
 
 func fetchVertexEmbeddingWithRetry(client *http.Client, endpoint, text string) ([]float32, error) {
-	reqBody := map[string]interface{}{
+	reqBody := map[string]any{
 		"instances": []map[string]string{
 			{"content": text},
 		},
-		"parameters": map[string]interface{}{
+		"parameters": map[string]any{
 			"outputDimensionality": 768,
 		},
 	}
@@ -518,7 +667,7 @@ func fetchVertexEmbeddingWithRetry(client *http.Client, endpoint, text string) (
 		resp, err := client.Post(endpoint, "application/json", bytes.NewReader(bodyBytes))
 		if err == nil {
 			respBytes, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 
 			if resp.StatusCode == http.StatusOK {
 				var vertexResp struct {
@@ -549,7 +698,7 @@ func fetchVertexEmbeddingWithRetry(client *http.Client, endpoint, text string) (
 	return nil, fmt.Errorf("failed after %d attempts", maxRetries)
 }
 
-func generateEmbeddingsVertex(project, location string, words []Word, cachePath string, numWorkers int) (map[int64][]float32, error) {
+func generateEmbeddingsVertex(project, location, model string, words []Word, seedVectors map[string][]float32, cachePath string, numWorkers int) (map[int64][]float32, error) {
 	ctx := context.Background()
 	creds, err := google.FindDefaultCredentials(ctx, "https://www.googleapis.com/auth/cloud-platform")
 	if err != nil {
@@ -564,24 +713,37 @@ func generateEmbeddingsVertex(project, location string, words []Word, cachePath 
 		}
 	}
 	if project == "" {
-		return nil, fmt.Errorf("Google Cloud project ID not found. Specify via -vertex-project or GOOGLE_CLOUD_PROJECT env var")
+		return nil, fmt.Errorf("google cloud project ID not found: specify via -vertex-project or GOOGLE_CLOUD_PROJECT env var")
 	}
 
 	client := oauth2.NewClient(ctx, creds.TokenSource)
 	client.Timeout = 30 * time.Second
 
-	endpoint := fmt.Sprintf("https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/google/models/text-embedding-004:predict", location, project, location)
+	endpoint := fmt.Sprintf("https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/google/models/%s:predict", location, project, location, model)
 
-	cache := make(map[string][]float32)
+	cache := make(map[string][]float32, len(seedVectors))
+	for doc, vec := range seedVectors {
+		cache[doc] = vec
+	}
 	var cacheMu sync.RWMutex
 
-	if data, err := os.ReadFile(cachePath); err == nil {
-		_ = json.Unmarshal(data, &cache)
+	if cachePath != "" {
+		if data, err := os.ReadFile(cachePath); err == nil {
+			var fileCache map[string][]float32
+			if err := json.Unmarshal(data, &fileCache); err == nil {
+				for doc, vec := range fileCache {
+					if _, exists := cache[doc]; !exists && len(vec) == embeddingDimensions {
+						cache[doc] = vec
+					}
+				}
+			}
+		}
 	}
 
-	fmt.Printf("\nGenerating Vertex AI Embeddings (text-embedding-004, 768-dim, project=%s) across %d workers...\n", project, numWorkers)
+	fmt.Printf("\nGenerating Vertex AI Embeddings (%s, %d-dim, project=%s) across %d workers (%d pre-seeded)...\n",
+		model, embeddingDimensions, project, numWorkers, len(cache))
 
-	result := make(map[int64][]float32)
+	result := make(map[int64][]float32, len(words))
 	var resultMu sync.Mutex
 
 	type job struct {
@@ -630,6 +792,7 @@ func generateEmbeddingsVertex(project, location string, words []Word, cachePath 
 	close(jobs)
 
 	hits := 0
+	fresh := 0
 	completed := 0
 	total := len(words)
 	t0 := time.Now()
@@ -645,6 +808,8 @@ func generateEmbeddingsVertex(project, location string, words []Word, cachePath 
 		} else {
 			if r.cached {
 				hits++
+			} else {
+				fresh++
 			}
 			resultMu.Lock()
 			result[r.pageID] = r.emb
@@ -653,16 +818,21 @@ func generateEmbeddingsVertex(project, location string, words []Word, cachePath 
 
 		completed++
 		if completed%200 == 0 || completed == total {
-			cacheMu.RLock()
-			_ = os.MkdirAll(filepath.Dir(cachePath), 0755)
-			if cacheData, err := json.Marshal(cache); err == nil {
-				_ = os.WriteFile(cachePath, cacheData, 0644)
+			if cachePath != "" && fresh > 0 {
+				cacheMu.RLock()
+				_ = os.MkdirAll(filepath.Dir(cachePath), 0755)
+				if cacheData, err := json.Marshal(cache); err == nil {
+					_ = os.WriteFile(cachePath, cacheData, 0644)
+				}
+				cacheMu.RUnlock()
 			}
-			cacheMu.RUnlock()
 
 			elapsed := time.Since(t0).Seconds()
-			rate := float64(completed) / elapsed
-			fmt.Printf("  Progress: %d/%d (%d from cache) — %.1f entry/s\n", completed, total, hits, rate)
+			rate := 0.0
+			if elapsed > 0 {
+				rate = float64(completed) / elapsed
+			}
+			fmt.Printf("  Progress: %d/%d (%d reused, %d embedded) — %.1f entry/s\n", completed, total, hits, fresh, rate)
 		}
 	}
 
@@ -670,57 +840,54 @@ func generateEmbeddingsVertex(project, location string, words []Word, cachePath 
 		return nil, firstError
 	}
 
-	fmt.Printf("Successfully compiled %d/%d vector embeddings via Vertex AI.\n", len(result), total)
-	return result, nil
+	fmt.Printf("Successfully compiled %d/%d vector embeddings via Vertex AI (%d reused, %d newly generated).\n", len(result), total, hits, fresh)
+	return result, firstError
 }
 
-func checkDatasetUpdate(dbPath string) {
+func checkDatasetUpdate(dbPath, upstreamURL string) (bool, error) {
 	fmt.Println("=== Eldamo Dataset Update Check ===")
-	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
-		fmt.Printf("Active database not found at %s. Run 'make build-db-fts' or 'make build-db' to generate.\n", dbPath)
-		return
-	}
-
-	sqlite_vec.Auto()
-	db, err := sql.Open("sqlite3", dbPath)
-	if err != nil {
-		fmt.Printf("Error opening active database %s: %v\n", dbPath, err)
-		return
-	}
-	defer db.Close()
-
 	var dbVersion, dbSHA, builtAt string
-	_ = db.QueryRow("SELECT value FROM meta WHERE key = 'dataset_version'").Scan(&dbVersion)
-	_ = db.QueryRow("SELECT value FROM meta WHERE key = 'dataset_sha256'").Scan(&dbSHA)
-	_ = db.QueryRow("SELECT value FROM meta WHERE key = 'built_at'").Scan(&builtAt)
+	dbExists := false
 
-	fmt.Printf("Active Database (%s):\n", dbPath)
-	fmt.Printf("  • Shipped Version:  v%s (built %s)\n", dbVersion, builtAt)
-	if len(dbSHA) >= 16 {
-		fmt.Printf("  • Shipped SHA256:   %s...\n", dbSHA[:16])
+	if _, err := os.Stat(dbPath); err == nil {
+		dbExists = true
+		sqlite_vec.Auto()
+		db, err := sql.Open("sqlite3", dbPath+"?mode=ro")
+		if err != nil {
+			return false, fmt.Errorf("open active database %q: %w", dbPath, err)
+		}
+		_ = db.QueryRow("SELECT value FROM meta WHERE key = 'dataset_version'").Scan(&dbVersion)
+		_ = db.QueryRow("SELECT value FROM meta WHERE key = 'dataset_sha256'").Scan(&dbSHA)
+		_ = db.QueryRow("SELECT value FROM meta WHERE key = 'built_at'").Scan(&builtAt)
+		_ = db.Close()
+
+		fmt.Printf("Active Database (%s):\n", dbPath)
+		fmt.Printf("  • Shipped Version:  v%s (built %s)\n", dbVersion, builtAt)
+		if len(dbSHA) >= 16 {
+			fmt.Printf("  • Shipped SHA256:   %s...\n", dbSHA[:16])
+		} else {
+			fmt.Printf("  • Shipped SHA256:   %s\n", dbSHA)
+		}
 	} else {
-		fmt.Printf("  • Shipped SHA256:   %s\n", dbSHA)
+		fmt.Printf("Active database not found at %s (treating as update needed).\n", dbPath)
 	}
 
-	upstreamURL := "https://raw.githubusercontent.com/pfstrack/eldamo/master/src/data/eldamo-data.xml"
 	fmt.Printf("\nFetching upstream dataset header from %s...\n", upstreamURL)
 
-	resp, err := http.Get(upstreamURL)
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(upstreamURL)
 	if err != nil {
-		fmt.Printf("Error fetching upstream dataset: %v\n", err)
-		return
+		return false, fmt.Errorf("fetch upstream dataset: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		fmt.Printf("HTTP Error fetching upstream dataset: %s\n", resp.Status)
-		return
+		return false, fmt.Errorf("upstream dataset returned HTTP %s", resp.Status)
 	}
 
 	upstreamData, err := io.ReadAll(resp.Body)
 	if err != nil {
-		fmt.Printf("Error reading upstream dataset: %v\n", err)
-		return
+		return false, fmt.Errorf("read upstream dataset: %w", err)
 	}
 
 	h := sha256.New()
@@ -751,23 +918,30 @@ func checkDatasetUpdate(dbPath string) {
 	}
 
 	fmt.Println("\nResult:")
-	if upstreamSHA == dbSHA {
+	if dbExists && upstreamSHA == dbSHA {
 		fmt.Println("✓ Active database is 100% UP-TO-DATE with upstream master.")
-	} else {
-		fmt.Printf("⚡ UPDATE AVAILABLE! Upstream dataset has changed (v%s vs v%s).\n", upstreamVersion, dbVersion)
-		fmt.Println("  Run 'make fetch-xml && make build-db' (or 'make build-db-fts') to rebuild.")
+		return false, nil
 	}
+
+	fmt.Printf("⚡ UPDATE AVAILABLE! Upstream dataset has changed (v%s vs v%s).\n", upstreamVersion, dbVersion)
+	fmt.Println("  Run 'make sync-db' (or 'make fetch-xml && make build-db-fts' for offline FTS-only) to rebuild.")
+	return true, nil
 }
 
 func main() {
 	xmlPathFlag := flag.String("xml", "data/eldamo-data.xml", "Path to input eldamo-data.xml")
 	dbPathFlag := flag.String("db", "dist/eldamo.db", "Path to output eldamo.db")
+	seedDBFlag := flag.String("seed-db", "", "Path to prior eldamo.db to seed incremental vector reuse (defaults to -db when it exists)")
 	vectorFlag := flag.Bool("vectors", false, "Generate vector embeddings using Gemini or Vertex AI")
 	vertexFlag := flag.Bool("vertex", false, "Use Google Cloud Vertex AI with Application Default Credentials (ADC) instead of GEMINI_API_KEY")
 	vertexProjectFlag := flag.String("vertex-project", "", "Google Cloud project ID for Vertex AI")
 	vertexLocationFlag := flag.String("vertex-location", "us-central1", "Google Cloud location for Vertex AI")
-	cachePathFlag := flag.String("cache", "spike/data/gemini_cache.json", "Cache file path")
+	embeddingModelFlag := flag.String("embedding-model", defaultEmbeddingModel, "Embedding model identifier (shared across Gemini API and Vertex AI)")
+	cachePathFlag := flag.String("cache", "", "Optional legacy JSON embedding cache path (DB seeding via -seed-db is preferred)")
 	checkUpdateFlag := flag.Bool("check-update", false, "Check upstream pfstrack/eldamo master dataset for updates against active SQLite database")
+	exitCodeFlag := flag.Bool("exit-code", false, "With -check-update, exit with code 2 when an upstream update is available")
+	dryRunFlag := flag.Bool("dry-run", false, "Parse XML and print diff + embedding workload against seed DB without writing output or calling APIs")
+	minCoverageFlag := flag.Float64("min-coverage", 99.5, "Minimum vector coverage percentage required when -vectors is active (fails build before overwriting DB)")
 	workersFlag := flag.Int("workers", 8, "Number of concurrent embedding workers")
 	flag.Parse()
 
@@ -777,7 +951,18 @@ func main() {
 	}
 
 	if *checkUpdateFlag {
-		checkDatasetUpdate(dbPath)
+		url := upstreamXMLURL
+		if envURL := os.Getenv("ELDAMO_XML_URL"); envURL != "" {
+			url = envURL
+		}
+		updateAvail, err := checkDatasetUpdate(dbPath, url)
+		if err != nil {
+			fmt.Printf("Error checking dataset updates: %v\n", err)
+			os.Exit(1)
+		}
+		if updateAvail && *exitCodeFlag {
+			os.Exit(2)
+		}
 		return
 	}
 
@@ -786,13 +971,20 @@ func main() {
 		xmlPath = envXml
 	}
 
+	seedDBPath := *seedDBFlag
+	if seedDBPath == "" {
+		if _, err := os.Stat(dbPath); err == nil {
+			seedDBPath = dbPath
+		}
+	}
+
+	embeddingModel := strings.TrimSpace(*embeddingModelFlag)
+	if embeddingModel == "" {
+		embeddingModel = defaultEmbeddingModel
+	}
+
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	generateVectors := *vectorFlag
-
-	// Build into atomic temp database path first
-	tmpDBPath := dbPath + ".building"
-	_ = os.MkdirAll(filepath.Dir(dbPath), 0755)
-	_ = os.Remove(tmpDBPath)
 
 	fmt.Printf("\n==========================================\n")
 	fmt.Printf("Building Eldamo SQLite Database: %s\n", dbPath)
@@ -803,6 +995,42 @@ func main() {
 		fmt.Printf("Error parsing XML: %v\n", err)
 		os.Exit(1)
 	}
+
+	seedVectors, prevDocs, seedModel, err := loadSeedEmbeddings(seedDBPath, embeddingModel)
+	if err != nil {
+		fmt.Printf("Warning: could not load seed DB %s (%v); proceeding without DB seed.\n", seedDBPath, err)
+		seedVectors = make(map[string][]float32)
+		prevDocs = make(map[int64]string)
+	} else if seedDBPath != "" {
+		if seedModel != "" && seedModel != "none" && seedModel != embeddingModel {
+			fmt.Printf("Notice: seed DB %s used embedding model %q (target: %q); skipping vector reuse to avoid mixing vector spaces.\n",
+				seedDBPath, seedModel, embeddingModel)
+		} else if len(seedVectors) > 0 {
+			fmt.Printf("Loaded %d reusable %s embeddings from seed DB %s.\n", len(seedVectors), embeddingModel, seedDBPath)
+		}
+	}
+
+	diff := computeDatasetDiff(parsed.Words, prevDocs, seedVectors)
+	fmt.Printf("\nDataset Diff Summary:\n")
+	fmt.Printf("  • Total entries:    %d\n", diff.TotalWords)
+	fmt.Printf("  • Added:            %d\n", diff.Added)
+	fmt.Printf("  • Modified:         %d\n", diff.Modified)
+	fmt.Printf("  • Removed:          %d\n", diff.Removed)
+	fmt.Printf("  • Unchanged:        %d\n", diff.Unchanged)
+	if generateVectors || *dryRunFlag {
+		fmt.Printf("  • Reusable vectors: %d (model: %s)\n", diff.CachedVectors, embeddingModel)
+		fmt.Printf("  • API calls needed: %d\n", diff.NeedsEmbedding)
+	}
+
+	if *dryRunFlag {
+		fmt.Println("\n[dry-run] No database written and no embedding API requests issued.")
+		return
+	}
+
+	// Build into atomic temp database path first
+	tmpDBPath := dbPath + ".building"
+	_ = os.MkdirAll(filepath.Dir(dbPath), 0755)
+	_ = os.Remove(tmpDBPath)
 
 	sqlite_vec.Auto()
 
@@ -828,101 +1056,129 @@ func main() {
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 	`
 
-	if _, err := db.Exec(schemaSQL); err != nil {
-		db.Close()
-		os.Remove(tmpDBPath)
-		fmt.Printf("Error executing schema: %v\n", err)
+	failBuild := func(msg string, err error) {
+		_ = db.Close()
+		_ = os.Remove(tmpDBPath)
+		fmt.Printf("%s: %v\n", msg, err)
 		os.Exit(1)
+	}
+
+	if _, err := db.Exec(schemaSQL); err != nil {
+		failBuild("Error executing schema", err)
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		db.Close()
-		os.Remove(tmpDBPath)
-		fmt.Printf("Failed to start transaction: %v\n", err)
-		os.Exit(1)
+		failBuild("Failed to start transaction", err)
+	}
+
+	mustExec := func(stmt *sql.Stmt, args ...any) {
+		if _, err := stmt.Exec(args...); err != nil {
+			_ = tx.Rollback()
+			failBuild("Failed to insert dataset row", err)
+		}
+	}
+
+	mustPrepare := func(query string) *sql.Stmt {
+		stmt, err := tx.Prepare(query)
+		if err != nil {
+			_ = tx.Rollback()
+			failBuild("Failed to prepare SQL statement", err)
+		}
+		return stmt
 	}
 
 	// Insert meta placeholder
 	builtAt := time.Now().UTC().Format(time.RFC3339)
-	metaStmt, _ := tx.Prepare("INSERT INTO meta(key, value) VALUES (?, ?)")
-	metaStmt.Exec("dataset_version", parsed.Version)
-	metaStmt.Exec("dataset_sha256", parsed.SHA256)
-	metaStmt.Exec("built_at", builtAt)
-	metaStmt.Exec("word_count", strconv.Itoa(len(parsed.Words)))
-	metaStmt.Exec("language_count", strconv.Itoa(len(parsed.Languages)))
-	metaStmt.Close()
+	metaStmt := mustPrepare("INSERT INTO meta(key, value) VALUES (?, ?)")
+	mustExec(metaStmt, "dataset_version", parsed.Version)
+	mustExec(metaStmt, "dataset_sha256", parsed.SHA256)
+	mustExec(metaStmt, "built_at", builtAt)
+	mustExec(metaStmt, "word_count", strconv.Itoa(len(parsed.Words)))
+	mustExec(metaStmt, "language_count", strconv.Itoa(len(parsed.Languages)))
+	_ = metaStmt.Close()
 
 	// Insert languages
-	langStmt, _ := tx.Prepare("INSERT INTO languages(id, name, era, display_order) VALUES (?, ?, ?, ?)")
+	langStmt := mustPrepare("INSERT INTO languages(id, name, era, display_order) VALUES (?, ?, ?, ?)")
 	for _, l := range parsed.Languages {
-		langStmt.Exec(l.ID, l.Name, l.Era, l.Order)
+		mustExec(langStmt, l.ID, l.Name, l.Era, l.Order)
 	}
-	langStmt.Close()
+	_ = langStmt.Close()
 
 	// Insert categories
-	catStmt, _ := tx.Prepare("INSERT INTO categories(id, group_id, group_label, num, label) VALUES (?, ?, ?, ?, ?)")
+	catStmt := mustPrepare("INSERT INTO categories(id, group_id, group_label, num, label) VALUES (?, ?, ?, ?, ?)")
 	for _, c := range parsed.Categories {
-		catStmt.Exec(c.ID, c.GroupID, c.GroupLabel, c.Num, c.Label)
+		mustExec(catStmt, c.ID, c.GroupID, c.GroupLabel, c.Num, c.Label)
 	}
-	catStmt.Close()
+	_ = catStmt.Close()
 
 	// Insert words
-	wordStmt, _ := tx.Prepare(`INSERT INTO words(
+	wordStmt := mustPrepare(`INSERT INTO words(
 		page_id, v, l, speech, gloss, cat, mark, stem, from_v, tengwar,
 		orthography, parent_page_id, notes_raw, notes_clean, search_document
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 
-	ftsStmt, _ := tx.Prepare("INSERT INTO word_fts(rowid, v, gloss, notes_clean) VALUES (?, ?, ?, ?)")
+	ftsStmt := mustPrepare("INSERT INTO word_fts(rowid, v, gloss, notes_clean) VALUES (?, ?, ?, ?)")
 
 	for _, w := range parsed.Words {
-		wordStmt.Exec(w.PageID, w.V, w.L, w.Speech, w.Gloss, w.Cat, w.Mark, w.Stem, w.FromV, w.Tengwar, w.Orthography, w.ParentPageID, w.NotesRaw, w.NotesClean, w.SearchDocument)
-		ftsStmt.Exec(w.PageID, w.V, w.Gloss, w.NotesClean)
+		mustExec(wordStmt, w.PageID, w.V, w.L, w.Speech, w.Gloss, w.Cat, w.Mark, w.Stem, w.FromV, w.Tengwar, w.Orthography, w.ParentPageID, w.NotesRaw, w.NotesClean, w.SearchDocument)
+		mustExec(ftsStmt, w.PageID, w.V, w.Gloss, w.NotesClean)
 	}
-	wordStmt.Close()
-	ftsStmt.Close()
+	_ = wordStmt.Close()
+	_ = ftsStmt.Close()
 
 	// Insert refs
-	refStmt, _ := tx.Prepare("INSERT INTO word_refs(page_id, source, v, gloss) VALUES (?, ?, ?, ?)")
+	refStmt := mustPrepare("INSERT INTO word_refs(page_id, source, v, gloss) VALUES (?, ?, ?, ?)")
 	for _, r := range parsed.Refs {
-		refStmt.Exec(r.PageID, r.Source, r.V, r.Gloss)
+		mustExec(refStmt, r.PageID, r.Source, r.V, r.Gloss)
 	}
-	refStmt.Close()
+	_ = refStmt.Close()
 
 	// Insert derivations
-	derivStmt, _ := tx.Prepare("INSERT INTO word_derivations(page_id, source_v, source_lang, ref_source) VALUES (?, ?, ?, ?)")
+	derivStmt := mustPrepare("INSERT INTO word_derivations(page_id, source_v, source_lang, ref_source) VALUES (?, ?, ?, ?)")
 	for _, d := range parsed.Derivations {
-		derivStmt.Exec(d.PageID, d.SourceV, d.SourceLang, d.RefSource)
+		mustExec(derivStmt, d.PageID, d.SourceV, d.SourceLang, d.RefSource)
 	}
-	derivStmt.Close()
+	_ = derivStmt.Close()
 
 	// Insert cognates
-	cogStmt, _ := tx.Prepare("INSERT INTO word_cognates(page_id, cognate_v, cognate_lang, ref_source) VALUES (?, ?, ?, ?)")
+	cogStmt := mustPrepare("INSERT INTO word_cognates(page_id, cognate_v, cognate_lang, ref_source) VALUES (?, ?, ?, ?)")
 	for _, c := range parsed.Cognates {
-		cogStmt.Exec(c.PageID, c.CognateV, c.CognateLang, c.RefSource)
+		mustExec(cogStmt, c.PageID, c.CognateV, c.CognateLang, c.RefSource)
 	}
-	cogStmt.Close()
+	_ = cogStmt.Close()
 
 	if err := tx.Commit(); err != nil {
-		db.Close()
-		os.Remove(tmpDBPath)
-		fmt.Printf("Failed to commit dataset transaction: %v\n", err)
-		os.Exit(1)
+		failBuild("Failed to commit dataset transaction", err)
 	}
 
 	fmt.Println("Structured dictionary data inserted successfully.")
 
 	vecInserted := 0
+	vectorsAttempted := false
 	if generateVectors {
 		var embeddings map[int64][]float32
 		var err error
 
 		if *vertexFlag {
-			embeddings, err = generateEmbeddingsVertex(*vertexProjectFlag, *vertexLocationFlag, parsed.Words, *cachePathFlag, *workersFlag)
+			vectorsAttempted = true
+			embeddings, err = generateEmbeddingsVertex(*vertexProjectFlag, *vertexLocationFlag, embeddingModel, parsed.Words, seedVectors, *cachePathFlag, *workersFlag)
 		} else if apiKey != "" {
-			embeddings, err = generateEmbeddingsGemini(apiKey, parsed.Words, *cachePathFlag, *workersFlag)
+			vectorsAttempted = true
+			embeddings, err = generateEmbeddingsGemini(apiKey, embeddingModel, parsed.Words, seedVectors, *cachePathFlag, *workersFlag)
+		} else if diff.NeedsEmbedding == 0 && len(seedVectors) > 0 {
+			// All vectors already covered by seed DB — no API credentials needed!
+			vectorsAttempted = true
+			embeddings = make(map[int64][]float32, len(parsed.Words))
+			for _, w := range parsed.Words {
+				if vec, ok := seedVectors[w.SearchDocument]; ok {
+					embeddings[w.PageID] = vec
+				}
+			}
+			fmt.Printf("Reused all %d embeddings from seed DB with zero API calls.\n", len(embeddings))
 		} else {
-			fmt.Println("Warning: Neither -vertex flag nor GEMINI_API_KEY set. Skipping vector embedding generation.")
+			failBuild("Vector build requested but neither -vertex nor GEMINI_API_KEY is set",
+				fmt.Errorf("%d entries still require embedding", diff.NeedsEmbedding))
 		}
 
 		if err != nil {
@@ -930,36 +1186,59 @@ func main() {
 		}
 		if len(embeddings) > 0 {
 			fmt.Printf("Inserting %d vector embeddings into word_vectors table...\n", len(embeddings))
-			vecTx, _ := db.Begin()
-			vecStmt, _ := vecTx.Prepare("INSERT INTO word_vectors(page_id, embedding) VALUES (?, ?)")
+			vecTx, err := db.Begin()
+			if err != nil {
+				failBuild("Failed to begin vector transaction", err)
+			}
+			vecStmt, err := vecTx.Prepare("INSERT INTO word_vectors(page_id, embedding) VALUES (?, ?)")
+			if err != nil {
+				_ = vecTx.Rollback()
+				failBuild("Failed to prepare vector statement", err)
+			}
 
 			for pid, emb := range embeddings {
 				rawBytes := serializeFloat32(emb)
-				vecStmt.Exec(pid, rawBytes)
+				if _, err := vecStmt.Exec(pid, rawBytes); err != nil {
+					_ = vecStmt.Close()
+					_ = vecTx.Rollback()
+					failBuild("Failed to insert vector embedding", err)
+				}
 				vecInserted++
 			}
-			vecStmt.Close()
-			vecTx.Commit()
+			_ = vecStmt.Close()
+			if err := vecTx.Commit(); err != nil {
+				failBuild("Failed to commit vector transaction", err)
+			}
 			fmt.Println("Vector embeddings inserted successfully.")
+		}
+	}
+
+	// Enforce minimum vector coverage gate before replacing the active database
+	if vectorsAttempted && len(parsed.Words) > 0 {
+		coveragePct := (float64(vecInserted) / float64(len(parsed.Words))) * 100.0
+		if coveragePct < *minCoverageFlag {
+			failBuild("Vector coverage gate failed (existing database preserved)",
+				fmt.Errorf("coverage %.2f%% (%d/%d) is below -min-coverage %.2f%%",
+					coveragePct, vecInserted, len(parsed.Words), *minCoverageFlag))
 		}
 	}
 
 	// Update meta with actual embedding status and coverage
 	if vecInserted > 0 {
-		db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_model', 'gemini-embedding-2')")
-		db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_dimensions', '768')")
+		_, _ = db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_model', ?)", embeddingModel)
+		_, _ = db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_dimensions', ?)", strconv.Itoa(embeddingDimensions))
 		coveragePct := (float64(vecInserted) / float64(len(parsed.Words))) * 100.0
-		db.Exec(fmt.Sprintf("INSERT OR REPLACE INTO meta(key, value) VALUES ('vector_coverage', '%.1f%%')", coveragePct))
+		_, _ = db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('vector_coverage', ?)", fmt.Sprintf("%.1f%%", coveragePct))
 	} else {
-		db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_model', 'none')")
-		db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_dimensions', '0')")
-		db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('vector_coverage', '0%')")
+		_, _ = db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_model', 'none')")
+		_, _ = db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('embedding_dimensions', '0')")
+		_, _ = db.Exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('vector_coverage', '0%')")
 	}
 
 	fmt.Println("Optimizing SQLite database...")
-	db.Exec("ANALYZE")
-	db.Exec("VACUUM")
-	db.Close()
+	_, _ = db.Exec("ANALYZE")
+	_, _ = db.Exec("VACUUM")
+	_ = db.Close()
 
 	// Atomic replacement with .bak rollback protection
 	bakPath := dbPath + ".bak"

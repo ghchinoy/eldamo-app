@@ -9,6 +9,9 @@ export class EldamoSearchBar extends LitElement {
   @property({ type: Number }) minSimilarity = 0.65;
   @property({ type: Number }) limit = 30;
   @property({ type: Array }) languages: Array<{ id: string; name: string }> = [];
+  @property({ type: Boolean }) aiEnabled = true;
+  @property({ type: Boolean }) hasApiKey = false;
+  @property({ type: Boolean }) hasVectors = false;
 
   static styles = css`
     :host {
@@ -50,6 +53,20 @@ export class EldamoSearchBar extends LitElement {
       align-items: center;
       flex-wrap: wrap;
     }
+
+    .ai-hint-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      padding: 0.55rem 0.85rem;
+      border-radius: 6px;
+      background-color: var(--eldamo-bg);
+      border: 1px solid var(--eldamo-surface-border);
+      font-size: 0.82rem;
+      color: var(--eldamo-text-secondary);
+    }
   `;
 
   private handleInput(e: CustomEvent) {
@@ -75,6 +92,14 @@ export class EldamoSearchBar extends LitElement {
     this.emitSearchChange();
   }
 
+  private handleOpenAISettings() {
+    this.dispatchEvent(new CustomEvent("open-ai-settings", { bubbles: true, composed: true }));
+  }
+
+  private handleOpenDBSettings() {
+    this.dispatchEvent(new CustomEvent("open-db-settings", { bubbles: true, composed: true }));
+  }
+
   private emitSearchChange() {
     this.dispatchEvent(
       new CustomEvent("search-change", {
@@ -96,6 +121,7 @@ export class EldamoSearchBar extends LitElement {
       <div class="search-container">
         <div class="main-row">
           <sl-input
+            aria-label="Search Elvish words, meanings, or concepts"
             placeholder="Search Elvish words, meanings, or concepts (e.g. 'star', 'elen', 'calë')..."
             value=${this.query}
             clearable
@@ -108,6 +134,7 @@ export class EldamoSearchBar extends LitElement {
         <div class="filters-row">
           <div class="filter-group">
             <sl-select
+              aria-label="Filter by language"
               placeholder="All Languages"
               clearable
               value=${this.selectedLanguage}
@@ -123,6 +150,7 @@ export class EldamoSearchBar extends LitElement {
             ${this.searchMode === "vector"
               ? html`
                   <sl-select
+                    aria-label="Minimum semantic match threshold"
                     placeholder="Min Match Threshold"
                     value=${this.minSimilarity.toString()}
                     @sl-change=${this.handleSimilarityChange}
@@ -138,24 +166,51 @@ export class EldamoSearchBar extends LitElement {
           </div>
 
           <div class="filter-group">
-            <sl-button-group>
-              <sl-button
-                variant=${this.searchMode === "fts" ? "primary" : "default"}
-                size="small"
-                @click=${() => this.handleModeChange("fts")}
-              >
-                Exact / FTS Match
-              </sl-button>
-              <sl-button
-                variant=${this.searchMode === "vector" ? "primary" : "default"}
-                size="small"
-                @click=${() => this.handleModeChange("vector")}
-              >
-                Semantic Vector Search
-              </sl-button>
-            </sl-button-group>
+            ${this.aiEnabled
+              ? html`
+                  <sl-button-group label="Search mode">
+                    <sl-button
+                      variant=${this.searchMode === "fts" ? "primary" : "default"}
+                      size="small"
+                      @click=${() => this.handleModeChange("fts")}
+                    >
+                      Offline Keyword (FTS)
+                    </sl-button>
+                    <sl-button
+                      variant=${this.searchMode === "vector" ? "primary" : "default"}
+                      size="small"
+                      @click=${() => this.handleModeChange("vector")}
+                    >
+                      AI Semantic Search
+                    </sl-button>
+                  </sl-button-group>
+                `
+              : html`<sl-badge variant="neutral">Offline Keyword Search (FTS5)</sl-badge>`}
           </div>
         </div>
+
+        ${this.aiEnabled && this.searchMode === "vector" && (!this.hasApiKey || !this.hasVectors)
+          ? html`
+              <div class="ai-hint-bar">
+                <span>
+                  ${!this.hasVectors
+                    ? "Active database is the compact Offline FTS edition (no vector index). Falling back to exact keyword search."
+                    : "Semantic vector search is optional and requires your Gemini API key. Showing offline FTS matches until configured."}
+                </span>
+                ${!this.hasVectors
+                  ? html`
+                      <sl-button size="small" variant="default" @click=${this.handleOpenDBSettings}>
+                        <sl-icon name="database" slot="prefix"></sl-icon> Switch to Vector DB
+                      </sl-button>
+                    `
+                  : html`
+                      <sl-button size="small" variant="default" @click=${this.handleOpenAISettings}>
+                        <sl-icon name="key" slot="prefix"></sl-icon> Add Gemini API Key
+                      </sl-button>
+                    `}
+              </div>
+            `
+          : ""}
       </div>
     `;
   }

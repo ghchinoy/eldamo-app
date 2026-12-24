@@ -143,9 +143,11 @@ export class EldamoSettingsModal extends LitElement {
     this.dispatchEvent(new CustomEvent("modal-closed", { bubbles: true, composed: true }));
   }
 
-  private handleClose() {
+  private async handleClose() {
     if (!this.inProgress) {
       this.open = false;
+      // Discard any unsaved secret edits from component state on close
+      this.currentKey = await loadApiKey();
       this.dispatchEvent(new CustomEvent("modal-closed", { bubbles: true, composed: true }));
     }
   }
@@ -173,7 +175,7 @@ export class EldamoSettingsModal extends LitElement {
             <div class="build-options">
               <div style="font-size: 0.85rem; font-weight: 600;">Build Database from Local XML (data/eldamo-data.xml)</div>
               
-              <sl-radio-group value=${this.buildType} @sl-change=${this.handleBuildTypeChange}>
+              <sl-radio-group label="Database Build Mode" value=${this.buildType} @sl-change=${this.handleBuildTypeChange}>
                 <sl-radio value="fts">⚡ FTS5 Exact Full-Text Index (~48MB, ~1 sec build, offline)</sl-radio>
                 <sl-radio value="gemini">🧠 Gemini Embedding 2 Vectors (768-dim, requires API Key)</sl-radio>
               </sl-radio-group>
@@ -198,9 +200,10 @@ export class EldamoSettingsModal extends LitElement {
         <div class="setting-section">
           <div class="setting-title">Gemini API Key (Query-Time Vector Search)</div>
           <sl-input
+            label="Gemini API Key"
             type="password"
             placeholder="Enter Gemini API key..."
-            value=${this.currentKey}
+            .value=${this.currentKey}
             password-toggle
             @sl-input=${this.handleKeyInput}
           ></sl-input>

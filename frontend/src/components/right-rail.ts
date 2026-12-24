@@ -118,10 +118,21 @@ export class EldamoRightRail extends LitElement {
       }
 
       .ref-link {
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        font-size: inherit;
         color: var(--eldamo-gold-bright);
         text-decoration: underline;
         cursor: pointer;
         font-weight: 600;
+      }
+
+      .ref-link:focus-visible {
+        outline: 2px solid var(--eldamo-gold-bright);
+        outline-offset: 2px;
+        border-radius: 3px;
       }
 
       .ref-link:hover {
@@ -231,7 +242,7 @@ export class EldamoRightRail extends LitElement {
                             <div class="relation-item">
                               <span>
                                 ${d.resolved_page_id
-                                  ? html`<span class="ref-link" @click=${() => this.handleNavigateRef(d.resolved_page_id!)}>${d.source_v}</span>`
+                                  ? html`<button type="button" class="ref-link" @click=${() => this.handleNavigateRef(d.resolved_page_id!)}>${d.source_v}</button>`
                                   : html`<strong>${d.source_v}</strong>`}
                                 ${d.source_lang ? ` (${d.source_lang})` : ""}
                               </span>
@@ -251,7 +262,7 @@ export class EldamoRightRail extends LitElement {
                             <div class="relation-item">
                               <span>
                                 ${c.resolved_page_id
-                                  ? html`<span class="ref-link" @click=${() => this.handleNavigateRef(c.resolved_page_id!)}>${c.cognate_v}</span>`
+                                  ? html`<button type="button" class="ref-link" @click=${() => this.handleNavigateRef(c.resolved_page_id!)}>${c.cognate_v}</button>`
                                   : html`<strong>${c.cognate_v}</strong>`}
                                 ${c.cognate_lang ? ` (${c.cognate_lang})` : ""}
                               </span>
@@ -269,12 +280,13 @@ export class EldamoRightRail extends LitElement {
                         ${children.map(
                           (child) => html`
                             <div class="relation-item">
-                              <span
+                              <button
+                                type="button"
                                 class="ref-link"
                                 @click=${() => this.handleNavigateRef(child.page_id)}
                               >
                                 ${child.v} (${child.l})
-                              </span>
+                              </button>
                               <span>${child.gloss || ""}</span>
                             </div>
                           `

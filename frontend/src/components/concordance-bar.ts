@@ -103,8 +103,8 @@ export class EldamoConcordanceBar extends LitElement {
           ${this.mode === "root"
             ? html`
                 <div style="flex: 1;">
-                  <div class="label">Etymological Root Stem (e.g. 'KAL', 'EL', 'GAL')</div>
                   <sl-input
+                    label="Etymological Root Stem (e.g. 'KAL', 'EL', 'GAL')"
                     placeholder="Enter root stem..."
                     value=${this.rootQuery}
                     clearable
@@ -116,8 +116,8 @@ export class EldamoConcordanceBar extends LitElement {
               `
             : html`
                 <div style="flex: 1;">
-                  <div class="label">Primary Source Citation (e.g. PE17, Let, WJ)</div>
                   <sl-select
+                    label="Primary Source Citation (e.g. PE17, Let, WJ)"
                     placeholder="Select source..."
                     value=${this.selectedSource}
                     @sl-change=${this.handleSourceSelect}

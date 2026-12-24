@@ -11,12 +11,14 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"eldamo-app/internal/db"
@@ -25,15 +27,63 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const AppVersion = "0.1.4"
+const AppVersion = "0.1.5"
+
+const (
+	maxExtractedDBBytes   = 2 << 30 // 2 GiB safety cap against zip bombs
+	defaultDBDownloadURL  = "https://github.com/ghchinoy/eldamo-app/releases/latest/download/eldamo-db.zip"
+	canonicalEldamoXMLURL = "https://raw.githubusercontent.com/pfstrack/eldamo/master/src/data/eldamo-data.xml"
+)
+
+var validGeminiModelRe = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
 type App struct {
-	ctx context.Context
-	db  *db.Database
+	ctx          context.Context
+	dbMu         sync.RWMutex
+	db           *db.Database
+	dbOpInFlight atomic.Bool
+}
+
+func (a *App) getDB() *db.Database {
+	a.dbMu.RLock()
+	defer a.dbMu.RUnlock()
+	return a.db
+}
+
+func (a *App) setDB(newDB *db.Database) {
+	a.dbMu.Lock()
+	old := a.db
+	a.db = newDB
+	a.dbMu.Unlock()
+	if old != nil && old != newDB {
+		_ = old.Close()
+	}
+}
+
+func validateGeminiModel(model string) error {
+	trimmed := strings.TrimSpace(model)
+	if trimmed == "" {
+		return nil
+	}
+	if !validGeminiModelRe.MatchString(trimmed) {
+		return fmt.Errorf("invalid gemini model identifier %q", model)
+	}
+	return nil
+}
+
+func validateDownloadURL(raw string) error {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return fmt.Errorf("invalid download URL %q: %w", raw, err)
+	}
+	if parsed.Scheme != "https" || parsed.Host == "" {
+		return fmt.Errorf("download URL must use https scheme with a valid host: %q", raw)
+	}
+	return nil
 }
 
 type NotificationEvent struct {
-	Level     string `json:"level"`     // "info", "warning", "error"
+	Level     string `json:"level"` // "info", "warning", "error"
 	Message   string `json:"message"`
 	Timestamp string `json:"timestamp"`
 }
@@ -64,23 +114,21 @@ func NewApp() *App {
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
 	dbPath := db.ResolveDBPath()
-	if dbPath != "" {
-		fmt.Printf("Loaded Eldamo database from %s\n", dbPath)
-		database, err := db.NewDatabase(dbPath)
-		if err != nil {
-			fmt.Printf("Error initializing database: %v\n", err)
-		} else {
-			a.db = database
-		}
-	} else {
+	if dbPath == "" {
 		fmt.Println("Warning: Eldamo database not found on startup.")
+		return
 	}
+	fmt.Printf("Loaded Eldamo database from %s\n", dbPath)
+	database, err := db.NewDatabase(dbPath)
+	if err != nil {
+		fmt.Printf("Error initializing database: %v\n", err)
+		return
+	}
+	a.setDB(database)
 }
 
 func (a *App) Shutdown(ctx context.Context) {
-	if a.db != nil {
-		_ = a.db.Close()
-	}
+	a.setDB(nil)
 }
 
 func (a *App) GetAppVersion() string {
@@ -106,8 +154,8 @@ func (a *App) Quit() {
 }
 
 func (a *App) GetDBInfo() (db.DBInfo, error) {
-	if a.db != nil {
-		return a.db.GetInfo(), nil
+	if database := a.getDB(); database != nil {
+		return database.GetInfo(), nil
 	}
 	dbPath := db.ResolveDBPath()
 	if dbPath != "" {
@@ -123,21 +171,24 @@ func (a *App) GetDBInfo() (db.DBInfo, error) {
 }
 
 func (a *App) GetLanguages() ([]db.LanguageMeta, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
-	return a.db.GetLanguages()
+	return database.GetLanguages()
 }
 
 func (a *App) GetCategoryTree() ([]db.CategoryGroup, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
-	return a.db.GetCategoryTree()
+	return database.GetCategoryTree()
 }
 
 func (a *App) BrowseByCategory(catID string, page *int, pageSize *int) (db.BrowseResult, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return db.BrowseResult{}, fmt.Errorf("database not loaded")
 	}
 	p := 1
@@ -148,18 +199,20 @@ func (a *App) BrowseByCategory(catID string, page *int, pageSize *int) (db.Brows
 	if pageSize != nil && *pageSize > 0 {
 		ps = *pageSize
 	}
-	return a.db.BrowseByCategory(catID, p, ps)
+	return database.BrowseByCategory(catID, p, ps)
 }
 
 func (a *App) GetSourcesList() ([]db.SourceMeta, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
-	return a.db.GetSourcesList()
+	return database.GetSourcesList()
 }
 
 func (a *App) GetConcordance(root string, page *int, pageSize *int) (db.BrowseResult, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return db.BrowseResult{}, fmt.Errorf("database not loaded")
 	}
 	p := 1
@@ -170,11 +223,12 @@ func (a *App) GetConcordance(root string, page *int, pageSize *int) (db.BrowseRe
 	if pageSize != nil && *pageSize > 0 {
 		ps = *pageSize
 	}
-	return a.db.GetConcordance(root, p, ps)
+	return database.GetConcordance(root, p, ps)
 }
 
 func (a *App) GetAttestationsBySource(source string, page *int, pageSize *int) (db.BrowseResult, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return db.BrowseResult{}, fmt.Errorf("database not loaded")
 	}
 	p := 1
@@ -185,33 +239,36 @@ func (a *App) GetAttestationsBySource(source string, page *int, pageSize *int) (
 	if pageSize != nil && *pageSize > 0 {
 		ps = *pageSize
 	}
-	return a.db.GetAttestationsBySource(source, p, ps)
+	return database.GetAttestationsBySource(source, p, ps)
 }
 
 func (a *App) SearchFTS(query string, lang *string, speech *string, limit *int) ([]db.SearchResult, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
 	l := 25
 	if limit != nil && *limit > 0 {
 		l = *limit
 	}
-	return a.db.SearchFTS(query, lang, speech, l)
+	return database.SearchFTS(query, lang, speech, l)
 }
 
 func (a *App) SearchVector(queryVector []float32, limit *int) ([]db.SearchResult, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
 	l := 25
 	if limit != nil && *limit > 0 {
 		l = *limit
 	}
-	return a.db.SearchVector(queryVector, l)
+	return database.SearchVector(queryVector, l)
 }
 
 func (a *App) SearchVectorQuery(query string, limit *int) ([]db.SearchResult, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
 	l := 25
@@ -222,20 +279,20 @@ func (a *App) SearchVectorQuery(query string, limit *int) ([]db.SearchResult, er
 	apiKey, _ := a.GetAPIKey()
 	if apiKey == nil || *apiKey == "" {
 		a.emitNotification("warning", "Gemini API Key required for Semantic Vector Search. Showing FTS keyword results.")
-		return a.db.SearchFTS(query, nil, nil, l)
+		return database.SearchFTS(query, nil, nil, l)
 	}
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	vec, err := generateSingleEmbedding(client, *apiKey, query)
 	if err != nil {
 		a.emitNotification("warning", fmt.Sprintf("Semantic search API error: %v. Showing FTS keyword results.", err))
-		return a.db.SearchFTS(query, nil, nil, l)
+		return database.SearchFTS(query, nil, nil, l)
 	}
 
-	results, err := a.db.SearchVector(vec, l)
+	results, err := database.SearchVector(vec, l)
 	if err != nil || len(results) == 0 {
 		a.emitNotification("warning", "No vector index matches found. Showing FTS keyword results.")
-		return a.db.SearchFTS(query, nil, nil, l)
+		return database.SearchFTS(query, nil, nil, l)
 	}
 
 	return results, nil
@@ -251,7 +308,8 @@ func ptr[T any](v T) *T { return &v }
 const DefaultGeminiModel = "gemini-3.5-flash-lite"
 
 func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
 
@@ -259,7 +317,7 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	var citations []db.WordEntry
 	searchResults, err := a.SearchVectorQuery(prompt, ptr(5))
 	if err != nil || len(searchResults) == 0 {
-		searchResults, _ = a.db.SearchFTS(prompt, nil, nil, 5)
+		searchResults, _ = database.SearchFTS(prompt, nil, nil, 5)
 	}
 
 	for _, sr := range searchResults {
@@ -274,7 +332,7 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 		var sb strings.Builder
 		sb.WriteString("Here are the top matching lexicon entries from Eldamo for your query:\n\n")
 		for _, e := range entries {
-			sb.WriteString(fmt.Sprintf("• **%s** (%s) — *%s*\n  Notes: %s\n\n", e.V, e.L, e.Gloss, e.NotesClean))
+			fmt.Fprintf(&sb, "• **%s** (%s) — *%s*\n  Notes: %s\n\n", e.V, e.L, e.Gloss, e.NotesClean)
 		}
 		if note != "" {
 			sb.WriteString("\n" + note)
@@ -292,18 +350,20 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 
 	geminiModel := DefaultGeminiModel
 	if configuredModel, _ := a.GetGeminiModel(); configuredModel != nil && *configuredModel != "" {
-		geminiModel = *configuredModel
+		if err := validateGeminiModel(*configuredModel); err == nil {
+			geminiModel = *configuredModel
+		}
 	}
 
 	client := &http.Client{Timeout: 20 * time.Second}
 	var contextBuilder strings.Builder
 	contextBuilder.WriteString("Grounding entries from Eldamo Lexicon:\n")
 	for _, e := range entries {
-		contextBuilder.WriteString(fmt.Sprintf("- Word: %s | Lang: %s | Gloss: %s | Notes: %s\n", e.V, e.L, e.Gloss, e.NotesClean))
+		fmt.Fprintf(&contextBuilder, "- Word: %s | Lang: %s | Gloss: %s | Notes: %s\n", e.V, e.L, e.Gloss, e.NotesClean)
 	}
 
-	payload := map[string]interface{}{
-		"contents": []map[string]interface{}{
+	payload := map[string]any{
+		"contents": []map[string]any{
 			{
 				"role": "user",
 				"parts": []map[string]string{
@@ -318,20 +378,35 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 		},
 	}
 
-	bodyBytes, _ := json.Marshal(payload)
-	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", geminiModel, *apiKey)
-
-	resp, err := client.Post(url, "application/json", bytes.NewReader(bodyBytes))
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return &AssistantResponse{
+			Answer:    renderFallbackAnswer("*(AI response unavailable [failed to encode request] — showing lexicon search results instead)*"),
+			Citations: citations,
+		}, nil
+	}
+	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", url.PathEscape(geminiModel))
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return &AssistantResponse{
 			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [%v] — showing lexicon search results instead)*", err)),
 			Citations: citations,
 		}, nil
 	}
-	defer resp.Body.Close()
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", *apiKey)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return &AssistantResponse{
+			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [%v] — showing lexicon search results instead)*", err)),
+			Citations: citations,
+		}, nil
+	}
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return &AssistantResponse{
 			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [HTTP %d: %s] — showing lexicon search results instead)*", resp.StatusCode, strings.TrimSpace(string(respBody)))),
 			Citations: citations,
@@ -367,12 +442,13 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 }
 
 func generateSingleEmbedding(client *http.Client, apiKey string, text string) ([]float32, error) {
-	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent?key=" + apiKey
-	return fetchEmbeddingWithRetry(client, endpoint, text)
+	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent"
+	return fetchEmbeddingWithRetry(client, endpoint, apiKey, text)
 }
 
 func (a *App) BrowseWords(letter *string, lang *string, page *int, pageSize *int) (db.BrowseResult, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return db.BrowseResult{}, fmt.Errorf("database not loaded")
 	}
 	p := 1
@@ -383,14 +459,15 @@ func (a *App) BrowseWords(letter *string, lang *string, page *int, pageSize *int
 	if pageSize != nil && *pageSize > 0 {
 		ps = *pageSize
 	}
-	return a.db.BrowseAlphabetical(letter, lang, p, ps)
+	return database.BrowseAlphabetical(letter, lang, p, ps)
 }
 
 func (a *App) GetEntry(pageID int64) (*db.FullEntryDetail, error) {
-	if a.db == nil {
+	database := a.getDB()
+	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
 	}
-	return a.db.GetFullEntry(pageID)
+	return database.GetFullEntry(pageID)
 }
 
 func (a *App) emitProgress(stage, text string, percent float64, completed bool, err string) {
@@ -419,21 +496,31 @@ func (pw *progressWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-func (a *App) StartDownloadDB(url *string) error {
+func (a *App) StartDownloadDB(rawURL *string) error {
+	targetURL := defaultDBDownloadURL
+	if rawURL != nil && strings.TrimSpace(*rawURL) != "" {
+		targetURL = strings.TrimSpace(*rawURL)
+	}
+	if err := validateDownloadURL(targetURL); err != nil {
+		a.emitProgress("error", "Invalid download URL", 0.0, false, err.Error())
+		return err
+	}
+	if !a.dbOpInFlight.CompareAndSwap(false, true) {
+		return fmt.Errorf("a database download or build is already in progress")
+	}
+
 	go func() {
-		targetURL := "https://github.com/ghchinoy/eldamo-app/releases/latest/download/eldamo-db.zip"
-		if url != nil && *url != "" {
-			targetURL = *url
-		}
+		defer a.dbOpInFlight.Store(false)
 
 		a.emitProgress("downloading", "Initiating database download...", 0.0, false, "")
 
-		resp, err := http.Get(targetURL)
+		client := &http.Client{Timeout: 10 * time.Minute}
+		resp, err := client.Get(targetURL)
 		if err != nil {
 			a.emitProgress("error", "Download failed", 0.0, false, err.Error())
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
 			a.emitProgress("error", "Download HTTP error", 0.0, false, fmt.Sprintf("HTTP Status %s", resp.Status))
@@ -476,10 +563,10 @@ func (a *App) StartDownloadDB(url *string) error {
 		}
 
 		_, err = io.Copy(outFile, io.TeeReader(resp.Body, pw))
-		outFile.Close()
+		_ = outFile.Close()
 
 		if err != nil {
-			os.Remove(downloadPath)
+			_ = os.Remove(downloadPath)
 			a.emitProgress("error", "Download interrupted", 0.0, false, err.Error())
 			return
 		}
@@ -488,22 +575,22 @@ func (a *App) StartDownloadDB(url *string) error {
 			a.emitProgress("extracting", "Extracting database from zip package...", 85.0, false, "")
 			zr, err := zip.OpenReader(downloadPath)
 			if err != nil {
-				os.Remove(downloadPath)
+				_ = os.Remove(downloadPath)
 				a.emitProgress("error", "Failed to open zip package", 0.0, false, err.Error())
 				return
 			}
 
 			var targetZipFile *zip.File
 			for _, f := range zr.File {
-				if strings.HasSuffix(f.Name, ".db") {
+				if strings.HasSuffix(f.Name, ".db") && !strings.Contains(f.Name, "..") {
 					targetZipFile = f
 					break
 				}
 			}
 
 			if targetZipFile == nil {
-				zr.Close()
-				os.Remove(downloadPath)
+				_ = zr.Close()
+				_ = os.Remove(downloadPath)
 				a.emitProgress("error", "No .db file found inside zip package", 0.0, false, "")
 				return
 			}
@@ -511,40 +598,41 @@ func (a *App) StartDownloadDB(url *string) error {
 			extractedTmp := dbPath + ".tmp"
 			extractedFile, err := os.Create(extractedTmp)
 			if err != nil {
-				zr.Close()
-				os.Remove(downloadPath)
+				_ = zr.Close()
+				_ = os.Remove(downloadPath)
 				a.emitProgress("error", "Failed to create extracted file", 0.0, false, err.Error())
 				return
 			}
 
 			rc, err := targetZipFile.Open()
 			if err != nil {
-				extractedFile.Close()
-				zr.Close()
-				os.Remove(downloadPath)
+				_ = extractedFile.Close()
+				_ = zr.Close()
+				_ = os.Remove(downloadPath)
 				a.emitProgress("error", "Failed to read file from zip package", 0.0, false, err.Error())
 				return
 			}
 
-			_, err = io.Copy(extractedFile, rc)
-			rc.Close()
-			extractedFile.Close()
-			zr.Close()
-			os.Remove(downloadPath)
+			written, err := io.Copy(extractedFile, io.LimitReader(rc, maxExtractedDBBytes+1))
+			_ = rc.Close()
+			_ = extractedFile.Close()
+			_ = zr.Close()
+			_ = os.Remove(downloadPath)
 
-			if err != nil {
-				os.Remove(extractedTmp)
-				a.emitProgress("error", "Extraction interrupted", 0.0, false, err.Error())
+			if err != nil || written > maxExtractedDBBytes {
+				_ = os.Remove(extractedTmp)
+				errMsg := "extracted database exceeds maximum allowed size"
+				if err != nil {
+					errMsg = err.Error()
+				}
+				a.emitProgress("error", "Extraction interrupted", 0.0, false, errMsg)
 				return
 			}
 
 			downloadPath = extractedTmp
 		}
 
-		if a.db != nil {
-			_ = a.db.Close()
-			a.db = nil
-		}
+		a.setDB(nil)
 
 		_ = os.Remove(dbPath)
 		if err := os.Rename(downloadPath, dbPath); err != nil {
@@ -557,7 +645,7 @@ func (a *App) StartDownloadDB(url *string) error {
 			a.emitProgress("error", "Failed to open downloaded database", 0.0, false, err.Error())
 			return
 		}
-		a.db = newDB
+		a.setDB(newDB)
 
 		a.emitProgress("complete", "Database successfully installed and loaded!", 100.0, true, "")
 	}()
@@ -566,31 +654,58 @@ func (a *App) StartDownloadDB(url *string) error {
 }
 
 func (a *App) StartBuildLocalDB(generateVectors bool) error {
+	if !a.dbOpInFlight.CompareAndSwap(false, true) {
+		return fmt.Errorf("a database download or build is already in progress")
+	}
+
 	go func() {
+		defer a.dbOpInFlight.Store(false)
+
 		dbPath := db.GetWritableDBPath()
 		appDir := filepath.Dir(dbPath)
 		_ = os.MkdirAll(appDir, 0755)
 		xmlPath := filepath.Join(appDir, "eldamo-data.xml")
 
-		// Step 1: Ensure XML dataset exists
-		if _, err := os.Stat(xmlPath); os.IsNotExist(err) {
-			a.emitProgress("download_xml", "Downloading canonical eldamo-data.xml...", 5.0, false, "")
-			_ = os.MkdirAll("data", 0755)
-			xmlURL := "https://raw.githubusercontent.com/pfstrack/eldamo/master/src/data/eldamo-data.xml"
-			resp, err := http.Get(xmlURL)
-			if err != nil {
+		// Step 1: Refresh XML dataset from upstream when online; fall back to cached local XML when offline
+		_, hasLocalXML := os.Stat(xmlPath)
+		a.emitProgress("download_xml", "Checking upstream eldamo-data.xml...", 5.0, false, "")
+		client := &http.Client{Timeout: 5 * time.Minute}
+		resp, err := client.Get(canonicalEldamoXMLURL)
+		if err != nil {
+			if hasLocalXML != nil {
 				a.emitProgress("error", "Failed to download eldamo-data.xml", 0.0, false, err.Error())
 				return
 			}
-			defer resp.Body.Close()
-
-			outFile, err := os.Create(xmlPath)
-			if err != nil {
-				a.emitProgress("error", "Failed to save eldamo-data.xml", 0.0, false, err.Error())
-				return
+			a.emitNotification("info", "Offline: rebuilding database from cached eldamo-data.xml.")
+		} else {
+			defer func() { _ = resp.Body.Close() }()
+			if resp.StatusCode != http.StatusOK {
+				if hasLocalXML != nil {
+					a.emitProgress("error", "Failed to download eldamo-data.xml", 0.0, false, fmt.Sprintf("HTTP Status %s", resp.Status))
+					return
+				}
+				a.emitNotification("warning", fmt.Sprintf("Upstream XML unavailable (%s): rebuilding from cached eldamo-data.xml.", resp.Status))
+			} else {
+				tmpXML := xmlPath + ".tmp"
+				outFile, err := os.Create(tmpXML)
+				if err != nil {
+					a.emitProgress("error", "Failed to save eldamo-data.xml", 0.0, false, err.Error())
+					return
+				}
+				_, copyErr := io.Copy(outFile, resp.Body)
+				_ = outFile.Close()
+				if copyErr != nil {
+					_ = os.Remove(tmpXML)
+					if hasLocalXML != nil {
+						a.emitProgress("error", "Failed to save eldamo-data.xml", 0.0, false, copyErr.Error())
+						return
+					}
+				} else if err := os.Rename(tmpXML, xmlPath); err != nil {
+					_ = os.Remove(tmpXML)
+					a.emitProgress("error", "Failed to finalize eldamo-data.xml", 0.0, false, err.Error())
+					return
+				}
 			}
-			_, _ = io.Copy(outFile, resp.Body)
-			outFile.Close()
 		}
 
 		// Step 2: Parsing XML
@@ -610,10 +725,7 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 		// Step 3: Building SQLite DB & FTS5
 		a.emitProgress("building_fts", fmt.Sprintf("Building SQLite FTS5 index for %d entries...", len(words)), 35.0, false, "")
 
-		if a.db != nil {
-			_ = a.db.Close()
-			a.db = nil
-		}
+		a.setDB(nil)
 		_ = os.Remove(dbPath)
 
 		sqlite_vec.Auto()
@@ -639,67 +751,126 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 		`
 		if _, err := sqliteDB.Exec(schemaSQL); err != nil {
-			sqliteDB.Close()
+			_ = sqliteDB.Close()
 			a.emitProgress("error", "Failed to execute DB schema", 0.0, false, err.Error())
 			return
 		}
 
-		tx, _ := sqliteDB.Begin()
-		metaStmt, _ := tx.Prepare("INSERT INTO meta(key, value) VALUES (?, ?)")
-		metaStmt.Exec("built_at", time.Now().UTC().Format(time.RFC3339))
-		metaStmt.Exec("word_count", strconv.Itoa(len(words)))
-		metaStmt.Exec("language_count", strconv.Itoa(len(langs)))
-		if generateVectors {
-			metaStmt.Exec("embedding_model", "gemini-embedding-2")
-			metaStmt.Exec("embedding_dimensions", "768")
-		} else {
-			metaStmt.Exec("embedding_model", "none")
-			metaStmt.Exec("embedding_dimensions", "0")
+		tx, err := sqliteDB.Begin()
+		if err != nil {
+			_ = sqliteDB.Close()
+			a.emitProgress("error", "Failed to start DB transaction", 0.0, false, err.Error())
+			return
 		}
-		metaStmt.Close()
 
-		langStmt, _ := tx.Prepare("INSERT INTO languages(id, name, era, display_order) VALUES (?, ?, ?, ?)")
-		for _, l := range langs {
-			langStmt.Exec(l.ID, l.Name, l.Era, l.DisplayOrder)
+		insertErr := func() error {
+			metaStmt, err := tx.Prepare("INSERT INTO meta(key, value) VALUES (?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = metaStmt.Close() }()
+			metaEntries := [][2]string{
+				{"built_at", time.Now().UTC().Format(time.RFC3339)},
+				{"word_count", strconv.Itoa(len(words))},
+				{"language_count", strconv.Itoa(len(langs))},
+			}
+			if generateVectors {
+				metaEntries = append(metaEntries, [2]string{"embedding_model", "gemini-embedding-2"}, [2]string{"embedding_dimensions", "768"})
+			} else {
+				metaEntries = append(metaEntries, [2]string{"embedding_model", "none"}, [2]string{"embedding_dimensions", "0"})
+			}
+			for _, kv := range metaEntries {
+				if _, err := metaStmt.Exec(kv[0], kv[1]); err != nil {
+					return err
+				}
+			}
+
+			langStmt, err := tx.Prepare("INSERT INTO languages(id, name, era, display_order) VALUES (?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = langStmt.Close() }()
+			for _, l := range langs {
+				if _, err := langStmt.Exec(l.ID, l.Name, l.Era, l.DisplayOrder); err != nil {
+					return err
+				}
+			}
+
+			catStmt, err := tx.Prepare("INSERT INTO categories(id, group_id, group_label, num, label) VALUES (?, ?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = catStmt.Close() }()
+			for _, c := range cats {
+				if _, err := catStmt.Exec(c.ID, c.GroupID, c.GroupLabel, c.Num, c.Label); err != nil {
+					return err
+				}
+			}
+
+			wordStmt, err := tx.Prepare(`INSERT INTO words(page_id, v, l, speech, gloss, cat, mark, stem, from_v, tengwar, orthography, parent_page_id, notes_raw, notes_clean, search_document) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = wordStmt.Close() }()
+
+			ftsStmt, err := tx.Prepare("INSERT INTO word_fts(rowid, v, gloss, notes_clean) VALUES (?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = ftsStmt.Close() }()
+
+			for _, w := range words {
+				searchDoc := fmt.Sprintf("title: %s (%s) | text: %s — %s. %s", w.V, w.L, w.Speech, w.Gloss, w.NotesClean)
+				if _, err := wordStmt.Exec(w.PageID, w.V, w.L, w.Speech, w.Gloss, w.Cat, w.Mark, w.Stem, w.FromV, w.Tengwar, w.Orthography, w.ParentPageID, w.NotesRaw, w.NotesClean, searchDoc); err != nil {
+					return err
+				}
+				if _, err := ftsStmt.Exec(w.PageID, w.V, w.Gloss, w.NotesClean); err != nil {
+					return err
+				}
+			}
+
+			refStmt, err := tx.Prepare("INSERT INTO word_refs(page_id, source, v, gloss) VALUES (?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = refStmt.Close() }()
+			for _, r := range refs {
+				if _, err := refStmt.Exec(r.PageID, r.Source, r.V, r.Gloss); err != nil {
+					return err
+				}
+			}
+
+			derivStmt, err := tx.Prepare("INSERT INTO word_derivations(page_id, source_v, source_lang, ref_source) VALUES (?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = derivStmt.Close() }()
+			for _, d := range derivs {
+				if _, err := derivStmt.Exec(d.PageID, d.SourceV, d.SourceLang, d.RefSource); err != nil {
+					return err
+				}
+			}
+
+			cogStmt, err := tx.Prepare("INSERT INTO word_cognates(page_id, cognate_v, cognate_lang, ref_source) VALUES (?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = cogStmt.Close() }()
+			for _, c := range cogs {
+				if _, err := cogStmt.Exec(c.PageID, c.CognateV, c.CognateLang, c.RefSource); err != nil {
+					return err
+				}
+			}
+
+			return tx.Commit()
+		}()
+
+		if insertErr != nil {
+			_ = tx.Rollback()
+			_ = sqliteDB.Close()
+			a.emitProgress("error", "Failed to populate SQLite DB", 0.0, false, insertErr.Error())
+			return
 		}
-		langStmt.Close()
-
-		catStmt, _ := tx.Prepare("INSERT INTO categories(id, group_id, group_label, num, label) VALUES (?, ?, ?, ?, ?)")
-		for _, c := range cats {
-			catStmt.Exec(c.ID, c.GroupID, c.GroupLabel, c.Num, c.Label)
-		}
-		catStmt.Close()
-
-		wordStmt, _ := tx.Prepare(`INSERT INTO words(page_id, v, l, speech, gloss, cat, mark, stem, from_v, tengwar, orthography, parent_page_id, notes_raw, notes_clean, search_document) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-		ftsStmt, _ := tx.Prepare("INSERT INTO word_fts(rowid, v, gloss, notes_clean) VALUES (?, ?, ?, ?)")
-
-		for _, w := range words {
-			searchDoc := fmt.Sprintf("title: %s (%s) | text: %s — %s. %s", w.V, w.L, w.Speech, w.Gloss, w.NotesClean)
-			wordStmt.Exec(w.PageID, w.V, w.L, w.Speech, w.Gloss, w.Cat, w.Mark, w.Stem, w.FromV, w.Tengwar, w.Orthography, w.ParentPageID, w.NotesRaw, w.NotesClean, searchDoc)
-			ftsStmt.Exec(w.PageID, w.V, w.Gloss, w.NotesClean)
-		}
-		wordStmt.Close()
-		ftsStmt.Close()
-
-		refStmt, _ := tx.Prepare("INSERT INTO word_refs(page_id, source, v, gloss) VALUES (?, ?, ?, ?)")
-		for _, r := range refs {
-			refStmt.Exec(r.PageID, r.Source, r.V, r.Gloss)
-		}
-		refStmt.Close()
-
-		derivStmt, _ := tx.Prepare("INSERT INTO word_derivations(page_id, source_v, source_lang, ref_source) VALUES (?, ?, ?, ?)")
-		for _, d := range derivs {
-			derivStmt.Exec(d.PageID, d.SourceV, d.SourceLang, d.RefSource)
-		}
-		derivStmt.Close()
-
-		cogStmt, _ := tx.Prepare("INSERT INTO word_cognates(page_id, cognate_v, cognate_lang, ref_source) VALUES (?, ?, ?, ?)")
-		for _, c := range cogs {
-			cogStmt.Exec(c.PageID, c.CognateV, c.CognateLang, c.RefSource)
-		}
-		cogStmt.Close()
-
-		_ = tx.Commit()
 
 		// Step 4: Vectors if requested
 		apiKey, _ := a.GetAPIKey()
@@ -708,28 +879,28 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			embeddings, err := generateGeminiEmbeddingsAsync(a, *apiKey, words)
 			if err != nil {
 				a.emitProgress("error", "Vector generation failed", 0.0, false, err.Error())
-			} else {
-				vecTx, _ := sqliteDB.Begin()
-				vecStmt, _ := vecTx.Prepare("INSERT INTO word_vectors(page_id, embedding) VALUES (?, ?)")
-				for pid, emb := range embeddings {
-					rawBytes := serializeFloat32(emb)
-					vecStmt.Exec(pid, rawBytes)
+			} else if vecTx, err := sqliteDB.Begin(); err == nil {
+				if vecStmt, err := vecTx.Prepare("INSERT INTO word_vectors(page_id, embedding) VALUES (?, ?)"); err == nil {
+					for pid, emb := range embeddings {
+						rawBytes := serializeFloat32(emb)
+						_, _ = vecStmt.Exec(pid, rawBytes)
+					}
+					_ = vecStmt.Close()
 				}
-				vecStmt.Close()
 				_ = vecTx.Commit()
 			}
 		}
 
-		sqliteDB.Exec("ANALYZE")
-		sqliteDB.Exec("VACUUM")
-		sqliteDB.Close()
+		_, _ = sqliteDB.Exec("ANALYZE")
+		_, _ = sqliteDB.Exec("VACUUM")
+		_ = sqliteDB.Close()
 
 		newDB, err := db.NewDatabase(dbPath)
 		if err != nil {
 			a.emitProgress("error", "Failed to reload built database", 0.0, false, err.Error())
 			return
 		}
-		a.db = newDB
+		a.setDB(newDB)
 
 		a.emitProgress("complete", "Database build complete!", 100.0, true, "")
 	}()
@@ -909,24 +1080,36 @@ func getAttr(tag, name string) string {
 	return tag[start : start+end]
 }
 
-func fetchEmbeddingWithRetry(client *http.Client, endpoint, text string) ([]float32, error) {
-	reqBody := map[string]interface{}{
+func fetchEmbeddingWithRetry(client *http.Client, endpoint, apiKey, text string) ([]float32, error) {
+	reqBody := map[string]any{
 		"model": "models/gemini-embedding-2",
-		"content": map[string]interface{}{
+		"content": map[string]any{
 			"parts": []map[string]string{{"text": text}},
 		},
 		"outputDimensionality": 768,
 	}
-	bodyBytes, _ := json.Marshal(reqBody)
+	bodyBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("marshal embedding request: %w", err)
+	}
 
 	backoff := 1 * time.Second
 	maxRetries := 5
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
-		resp, err := client.Post(endpoint, "application/json", bytes.NewReader(bodyBytes))
+		req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+		if err != nil {
+			return nil, fmt.Errorf("create embedding request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if apiKey != "" {
+			req.Header.Set("x-goog-api-key", apiKey)
+		}
+
+		resp, err := client.Do(req)
 		if err == nil {
 			respBytes, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 
 			if resp.StatusCode == http.StatusOK {
 				var geminiResp struct {
@@ -959,7 +1142,7 @@ func generateGeminiEmbeddingsAsync(a *App, apiKey string, words []db.WordEntry) 
 	result := make(map[int64][]float32)
 	var resultMu sync.Mutex
 
-	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent?key=" + apiKey
+	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent"
 
 	numWorkers := 8
 	total := len(words)
@@ -983,7 +1166,7 @@ func generateGeminiEmbeddingsAsync(a *App, apiKey string, words []db.WordEntry) 
 		go func() {
 			for j := range jobs {
 				searchDoc := fmt.Sprintf("title: %s (%s) | text: %s — %s. %s", j.word.V, j.word.L, j.word.Speech, j.word.Gloss, j.word.NotesClean)
-				emb, err := fetchEmbeddingWithRetry(client, endpoint, searchDoc)
+				emb, err := fetchEmbeddingWithRetry(client, endpoint, apiKey, searchDoc)
 				if err != nil {
 					results <- res{pageID: j.word.PageID, err: err}
 					continue
@@ -1040,6 +1223,9 @@ func serializeFloat32(vec []float32) []byte {
 }
 
 func getConfigDir() string {
+	if override := strings.TrimSpace(os.Getenv("ELDAMO_CONFIG_DIR")); override != "" {
+		return override
+	}
 	configDir, err := os.UserConfigDir()
 	if err != nil {
 		return "."
@@ -1070,6 +1256,9 @@ func (a *App) GetAPIKey() (*string, error) {
 }
 
 func (a *App) SetGeminiModel(model string) error {
+	if err := validateGeminiModel(model); err != nil {
+		return err
+	}
 	dir := getConfigDir()
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)

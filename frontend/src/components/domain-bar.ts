@@ -77,8 +77,8 @@ export class EldamoDomainBar extends LitElement {
     return html`
       <div class="domain-container">
         <div>
-          <div class="group-label">Semantic Domain Group</div>
           <sl-select
+            label="Semantic Domain Group"
             placeholder="Select Category Group..."
             value=${this.selectedGroupID}
             @sl-change=${this.handleGroupChange}
@@ -94,8 +94,8 @@ export class EldamoDomainBar extends LitElement {
         </div>
 
         <div>
-          <div class="group-label">Sub-Category</div>
           <sl-select
+            label="Sub-Category"
             placeholder="Select Sub-Category..."
             value=${this.selectedCategoryID}
             @sl-change=${this.handleCategoryChange}

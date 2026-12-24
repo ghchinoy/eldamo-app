@@ -58,8 +58,20 @@ export class EldamoResultCard extends LitElement {
     }
 
     .card-wrapper {
+      display: block;
       width: 100%;
+      padding: 0;
+      border: none;
+      background: transparent;
+      text-align: left;
+      font-family: inherit;
       cursor: pointer;
+    }
+
+    .card-wrapper:focus-visible {
+      outline: 2px solid var(--eldamo-gold-bright);
+      outline-offset: 2px;
+      border-radius: 10px;
     }
 
     sl-card {
@@ -123,7 +135,6 @@ export class EldamoResultCard extends LitElement {
 
   private handleClick(e: Event) {
     e.stopPropagation();
-    console.log("Card clicked, emitting select-entry for page_id:", this.result.entry.page_id);
     this.dispatchEvent(
       new CustomEvent("select-entry", {
         detail: { page_id: this.result.entry.page_id },
@@ -146,7 +157,7 @@ export class EldamoResultCard extends LitElement {
   render() {
     const { entry, score } = this.result;
     return html`
-      <div class="card-wrapper" @click=${this.handleClick}>
+      <button type="button" class="card-wrapper" @click=${this.handleClick}>
         <sl-card>
           <div class="card-header">
             <div class="word-form">
@@ -167,7 +178,7 @@ export class EldamoResultCard extends LitElement {
 
           ${entry.notes_clean ? html`<div class="notes-preview">${entry.notes_clean}</div>` : ""}
         </sl-card>
-      </div>
+      </button>
     `;
   }
 }

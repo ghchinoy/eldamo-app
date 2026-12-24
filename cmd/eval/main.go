@@ -41,24 +41,37 @@ func serializeFloat32(vec []float32) []byte {
 }
 
 func fetchQueryEmbedding(apiKey, query string) ([]float32, error) {
-	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent?key=" + apiKey
-	reqBody := map[string]interface{}{
+	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent"
+	reqBody := map[string]any{
 		"model": "models/gemini-embedding-2",
-		"content": map[string]interface{}{
+		"content": map[string]any{
 			"parts": []map[string]string{{"text": query}},
 		},
 		"outputDimensionality": 768,
 	}
 
-	bodyBytes, _ := json.Marshal(reqBody)
+	bodyBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("marshal embedding request: %w", err)
+	}
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, fmt.Errorf("create embedding request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", apiKey)
+
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Post(endpoint, "application/json", bytes.NewReader(bodyBytes))
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
-	respBytes, _ := io.ReadAll(resp.Body)
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read embedding response: %w", err)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("gemini status %d", resp.StatusCode)
 	}
@@ -105,7 +118,7 @@ func main() {
 		fmt.Printf("Failed to open SQLite database: %v\n", err)
 		os.Exit(1)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	var vectorCount int
 	_ = db.QueryRow("SELECT COUNT(*) FROM word_vectors").Scan(&vectorCount)
@@ -146,7 +159,7 @@ func main() {
 							retrievedPIDs = append(retrievedPIDs, pid)
 						}
 					}
-					rows.Close()
+					_ = rows.Close()
 				}
 			}
 		}
@@ -169,7 +182,7 @@ func main() {
 						retrievedPIDs = append(retrievedPIDs, pid)
 					}
 				}
-				rows.Close()
+				_ = rows.Close()
 			}
 		}
 
@@ -239,9 +252,19 @@ func main() {
 			catR5 := m.R5 / float64(m.Count)
 			catR10 := m.R10 / float64(m.Count)
 
-			label := strings.Title(strings.ReplaceAll(qt, "_", " "))
+			label := titleCaseASCII(strings.ReplaceAll(qt, "_", " "))
 			fmt.Printf("  • %s (%d queries):\n", label, m.Count)
 			fmt.Printf("      MRR = %.4f | Recall@5 = %.4f | Recall@10 = %.4f\n", catMRR, catR5, catR10)
 		}
 	}
+}
+
+func titleCaseASCII(s string) string {
+	words := strings.Fields(s)
+	for i, w := range words {
+		if len(w) > 0 {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(words, " ")
 }

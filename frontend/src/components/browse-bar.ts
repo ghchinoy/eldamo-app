@@ -119,6 +119,7 @@ export class EldamoBrowseBar extends LitElement {
 
         <div class="controls-row">
           <sl-select
+            aria-label="Filter browse results by language"
             placeholder="All Languages"
             clearable
             value=${this.selectedLanguage}
