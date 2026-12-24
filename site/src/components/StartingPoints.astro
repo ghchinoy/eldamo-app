@@ -1,0 +1,164 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const newUserLinks = [
+  {
+    title: 'Download & install on macOS, Windows, or Linux',
+    text: 'Grab the latest signed DMG, Windows installer, or Linux archive in under a minute.',
+    href: `${base}/getting-started/install/`,
+  },
+  {
+    title: 'Pick your database on first launch',
+    text: 'Choose between the compact 15 MB Offline edition or the 114 MB Full AI-ready edition.',
+    href: `${base}/getting-started/first-launch/`,
+  },
+  {
+    title: 'Search, browse & transcribe Tengwar offline',
+    text: 'Master FTS5 exact lookup, A–Z browsing, semantic domains, and 7 Glaemscribe Tengwar modes.',
+    href: `${base}/getting-started/searching/`,
+  },
+  {
+    title: 'Understand reliability marks & badges',
+    text: 'Decode ! neologisms, * reconstructed roots, † archaic forms, and all 48 language tags.',
+    href: `${base}/getting-started/reading-entries/`,
+  },
+];
+
+const advancedUserLinks = [
+  {
+    title: 'Trace etymologies & jump into Source Concordance',
+    text: 'Follow parent roots, cognates, and grouped PE17 / WJ / LotR / Let manuscript attestations.',
+    href: `${base}/advanced/etymology-concordance/`,
+  },
+  {
+    title: 'Enable optional AI search & Lexicon Assistant',
+    text: 'Configure your Gemini API key, tune cosine match thresholds, and query gemini-helium with citations.',
+    href: `${base}/advanced/optional-ai/`,
+  },
+  {
+    title: 'Keyboard shortcuts & Activity Diagnostics',
+    text: 'Drive the app with ⌘B, ⌘,, and ⌘⇧L, inspect local audit logs, and copy redacted diagnostics.',
+    href: `${base}/advanced/shortcuts-diagnostics/`,
+  },
+  {
+    title: 'Review the offline & privacy boundary',
+    text: 'See exactly what stays on disk, when a network call happens, and how secrets are redacted.',
+    href: `${base}/advanced/offline-privacy/`,
+  },
+];
+---
+
+<section class="starting-points not-content">
+  <div class="sp-column">
+    <p class="sp-kicker">New to Eldamo Desktop</p>
+    <h2>Start here</h2>
+    <p class="sp-intro">Go from download to searching 35,994+ Elvish entries offline in two minutes.</p>
+    <nav class="sp-list" aria-label="New user guides">
+      {newUserLinks.map((item) => (
+        <a href={item.href} class="sp-item">
+          <div>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </div>
+          <span class="sp-arrow" aria-hidden="true">→</span>
+        </a>
+      ))}
+    </nav>
+  </div>
+
+  <div class="sp-column">
+    <p class="sp-kicker">Power &amp; Research Workflows</p>
+    <h2>Go deeper</h2>
+    <p class="sp-intro">Manuscript attestations, optional conceptual search, Lexicon Grounded AI, and local audit trails.</p>
+    <nav class="sp-list" aria-label="Advanced user guides">
+      {advancedUserLinks.map((item) => (
+        <a href={item.href} class="sp-item">
+          <div>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </div>
+          <span class="sp-arrow" aria-hidden="true">→</span>
+        </a>
+      ))}
+    </nav>
+  </div>
+</section>
+
+<style>
+  .starting-points {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 3rem;
+    padding-block: 2.5rem;
+    border-top: 1px solid var(--eldamo-border);
+  }
+
+  .sp-kicker {
+    margin: 0 0 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--eldamo-gold);
+  }
+
+  .sp-column h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+
+  .sp-intro {
+    margin: 0 0 1.5rem;
+    color: var(--sl-color-gray-2);
+    line-height: 1.6;
+  }
+
+  .sp-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sp-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding-block: 1.1rem;
+    border-top: 1px solid var(--eldamo-border);
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .sp-item h3 {
+    margin: 0 0 0.3rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+
+  .sp-item p {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--sl-color-gray-3);
+  }
+
+  .sp-item:hover h3 {
+    color: var(--sl-color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  .sp-arrow {
+    font-size: 1.1rem;
+    color: var(--sl-color-gray-3);
+    transition: transform 0.15s ease, color 0.15s ease;
+  }
+
+  .sp-item:hover .sp-arrow {
+    transform: translateX(4px);
+    color: var(--sl-color-accent);
+  }
+</style>

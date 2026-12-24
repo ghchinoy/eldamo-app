@@ -1,0 +1,31 @@
+---
+title: Building From Source & Developer Docs
+description: Links to developer architecture guides, database build pipelines, and source code on GitHub.
+---
+
+This site focuses on **using** Eldamo Desktop. Complete technical documentation for building from source, rebuilding the SQLite/vector database, running tests, and contributing lives directly in the repository’s `./docs` directory on GitHub.
+
+## Repository documentation
+
+| Document | What It Covers |
+|---|---|
+| **[Developer Guide (`docs/DEVELOPER_GUIDE.md`)](https://github.com/ghchinoy/eldamo-app/blob/main/docs/DEVELOPER_GUIDE.md)** | Go `1.27.5` + Wails v2 + Vite 8 + Lit 3 prerequisites, `make fetch-db` / `make build-db-fts` / `make sync-db`, `internal/logging`, and release packaging |
+| **[Component Reference (`docs/COMPONENTS.md`)](https://github.com/ghchinoy/eldamo-app/blob/main/docs/COMPONENTS.md)** | Full Lustrous Lit Web Component hierarchy, events, keyboard shortcuts, and Wails IPC bridge |
+| **[AI SDK & MCP Spike (`docs/SPIKE_AI_SDK_MCP.md`)](https://github.com/ghchinoy/eldamo-app/blob/main/docs/SPIKE_AI_SDK_MCP.md)** | Architecture evaluation for streaming `google.golang.org/genai` and optional `candir` MCP client integration |
+| **[Changelog (`CHANGELOG.md`)](https://github.com/ghchinoy/eldamo-app/blob/main/CHANGELOG.md)** | Full release history following Keep a Changelog & Common Changelog |
+| **[GitHub Repository](https://github.com/ghchinoy/eldamo-app)** | Source code, issue tracker, and automated release builds |
+
+## Quick local build from source
+
+If you have Go (`1.27.5+`), Wails v2 CLI (`v2.17.4`), and Node.js (`>=22.23.4`) installed:
+
+```bash
+git clone https://github.com/ghchinoy/eldamo-app.git
+cd eldamo-app
+npm install --prefix frontend
+make fetch-db        # or: make build-db-fts (100% offline, ~2s)
+make check
+make dev
+```
+
+See [Developer Guide](https://github.com/ghchinoy/eldamo-app/blob/main/docs/DEVELOPER_GUIDE.md) for full details, including incremental `gemini-embedding-2` dataset syncs and cross-platform signing/notarization.

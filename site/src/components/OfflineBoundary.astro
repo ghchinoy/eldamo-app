@@ -1,0 +1,117 @@
+---
+---
+
+<section class="boundary-sheet not-content">
+  <div class="boundary-head">
+    <h2>Offline-first by design. AI only when you ask for it.</h2>
+    <p>
+      Every core Tolkien linguistic tool runs 100% locally on your computer with no account,
+      no telemetry, and no API key. Add a Gemini API key later only if you want semantic search
+      or conversational Q&amp;A.
+    </p>
+  </div>
+
+  <div class="boundary-grid">
+    <div class="boundary-card">
+      <span class="b-tag b-offline">100% Offline Core</span>
+      <h3>Works anywhere, forever</h3>
+      <ul>
+        <li>Instant FTS5 keyword search across 35,994+ entries and 48 dialects</li>
+        <li>A–Z alphabetical browsing and conceptual Semantic Domains</li>
+        <li>Source Concordance across LotR, Silmarillion, PE17–22, WJ, and Letters</li>
+        <li>Entry Details rail with etymology derivations, cognates, and children</li>
+        <li>Live Glaemscribe Tengwar rendering with bundled Annatar, Eldamar &amp; Parmaite fonts</li>
+      </ul>
+    </div>
+
+    <div class="boundary-card">
+      <span class="b-tag b-ai">Optional Online AI</span>
+      <h3>Explicit opt-in, your own key</h3>
+      <ul>
+        <li>Conceptual Semantic Vector Search using 768-dim local embeddings</li>
+        <li>Lexicon Grounded AI Assistant (defaults to <code>gemini-helium</code>)</li>
+        <li>Clickable citation chips opening real Eldamo entries in the Right Rail</li>
+        <li>Automatic unattested-word guardrails and graceful offline fallback</li>
+        <li>Single switch in Settings to disable AI features completely</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+  .boundary-sheet {
+    padding-block: 2.5rem;
+    border-top: 1px solid var(--eldamo-border);
+  }
+
+  .boundary-head h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+
+  .boundary-head p {
+    margin: 0 0 1.75rem;
+    max-width: 66ch;
+    color: var(--sl-color-gray-2);
+    line-height: 1.65;
+  }
+
+  .boundary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 1.25rem;
+  }
+
+  .boundary-card {
+    padding: 1.5rem;
+    border-radius: 14px;
+    border: 1px solid var(--eldamo-border);
+    background: var(--eldamo-surface-card);
+  }
+
+  .b-tag {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    margin-bottom: 0.75rem;
+  }
+
+  .b-offline {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+  }
+
+  .b-ai {
+    background: var(--eldamo-gold-soft);
+    color: var(--eldamo-gold);
+  }
+
+  .boundary-card h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+
+  .boundary-card ul {
+    margin: 0;
+    padding-inline-start: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-size: 0.93rem;
+    line-height: 1.55;
+    color: var(--sl-color-gray-2);
+  }
+
+  .boundary-card code {
+    font-family: var(--sl-font-mono);
+    font-size: 0.85em;
+  }
+</style>

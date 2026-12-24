@@ -1,0 +1,42 @@
+---
+title: Etymology Trails & Source Concordance
+description: Follow derivations, cross-language cognates, child words, and grouped manuscript attestations directly into Source Concordance.
+---
+
+import { Image } from 'astro:assets';
+import searchLight from '../../../assets/screenshots/search-light.webp';
+
+Eldamo Desktop is built for deep comparative research across Tolkien’s linguistic periods without losing your search context.
+
+## Side-by-side Entry Details rail
+
+Clicking any word card opens the docked **Entry Details** side panel beside your search results:
+
+- **Etymological Derivations:** Traces parent roots (for example, Quenya *elen* ← Primitive Elvish `EL`). Click any linked root to inspect it immediately.
+- **Cross-Language Cognates:** Jump between sibling tongues (for example, Quenya *elen* ↔ Sindarin *êl*).
+- **Derived Words / Children:** Browse compounds and derived formations descending from the current word or root (such as *elenath* and *elendil*).
+
+<figure class="eldamo-shot">
+  <Image src={searchLight} alt="Entry Details rail showing etymological derivations, cognates, derived children, and grouped LotR and Let source attestations" />
+  <figcaption>Source Attestations are grouped by primary work and link straight into Source Concordance.</figcaption>
+</figure>
+
+## Grouped source attestations & Concordance deep-links
+
+Entries often appear across dozens of manuscripts (*The Lord of the Rings*, *The Silmarillion*, *Parma Eldalamberon*, *Vinyar Tengwar*, *The War of the Jewels*, and *The Letters of J.R.R. Tolkien*).
+
+In **Entry Details**, attestations are automatically:
+1. **Grouped by primary work** (`LotR`, `S`, `UT`, `Let`, `PE17`–`PE22`, `VT47`–`VT49`, `WJ`, `PM`, `MR`, `Ety`, etc.) in scholarly priority order.
+2. **Kept scannable** — entries with many sources collapse cleanly with a **Show more sources** toggle.
+3. **Deep-linked to Concordance** — click any work pill (such as `LotR` or `PE17`) to switch directly to the **Concordance** tab filtered to that bibliographic source.
+
+## Source Concordance view
+
+Open **Concordance** from the sidebar to explore in two ways:
+- **Root Stem Concordance:** Enter an etymological root such as `KAL`, `EL`, or `GAL` to see every word across all languages descending from that stem.
+- **Bibliographic Source Citations:** Pick any published text or manuscript volume (`PE17`, `WJ`, `Let`, `LotR`) to browse attested entries from that source.
+
+## Pinned & Recent Entries
+
+- Every word you inspect is automatically added to **Recent Entries** in the left sidebar (up to 15 entries).
+- Hover any recent entry and click the **Pin** button to keep frequently referenced roots or grammar notes pinned across sessions.

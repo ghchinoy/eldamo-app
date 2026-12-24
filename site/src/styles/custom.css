@@ -1,0 +1,111 @@
+/*
+ * Eldamo Desktop Starlight Theme
+ * Inspired by elephant-goldfish-model's calm editorial layout and neutral canvas,
+ * paired with Eldamo's Lustrous cobalt-blue and parchment-gold accents.
+ */
+
+:root {
+  --sl-content-width: 48rem;
+  --sl-sidebar-width: 16.5rem;
+  --sl-line-height: 1.7;
+
+  /* Dark mode palette (Starlight default) */
+  --sl-color-accent-low: #102447;
+  --sl-color-accent: #7cacf8;
+  --sl-color-accent-high: #d3e3fd;
+  --sl-color-white: #e8eaed;
+  --sl-color-gray-1: #e8eaed;
+  --sl-color-gray-2: #b3b8bf;
+  --sl-color-gray-3: #9aa0a6;
+  --sl-color-gray-4: #5f6368;
+  --sl-color-gray-5: #2b3037;
+  --sl-color-gray-6: #15171b;
+  --sl-color-black: #0f1013;
+
+  --eldamo-gold: #e3c068;
+  --eldamo-gold-soft: rgba(227, 192, 104, 0.14);
+  --eldamo-surface-card: #15171b;
+  --eldamo-border: #2b3037;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e8f0fe;
+  --sl-color-accent: #204d9c;
+  --sl-color-accent-high: #0c2654;
+  --sl-color-white: #1f1f1f;
+  --sl-color-gray-1: #1f1f1f;
+  --sl-color-gray-2: #45494f;
+  --sl-color-gray-3: #5f6368;
+  --sl-color-gray-4: #80868b;
+  --sl-color-gray-5: #dadce0;
+  --sl-color-gray-6: #f6f7f9;
+  --sl-color-black: #ffffff;
+
+  --eldamo-gold: #8a6318;
+  --eldamo-gold-soft: rgba(138, 99, 24, 0.09);
+  --eldamo-surface-card: #f8f9fa;
+  --eldamo-border: #dadce0;
+}
+
+/* Editorial typography & calm surfaces */
+.sl-markdown-content {
+  font-size: 1.03rem;
+}
+
+.sl-markdown-content :is(h1, h2, h3) {
+  letter-spacing: -0.015em;
+}
+
+.sl-markdown-content img {
+  border-radius: 12px;
+  border: 1px solid var(--eldamo-border);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+}
+
+/* Splash homepage container spacing */
+[data-has-hero] .hero {
+  padding-block: clamp(2rem, 4vw, 3.5rem) clamp(1.5rem, 3vw, 2.5rem);
+}
+
+[data-has-hero] .hero h1 {
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+[data-has-hero] .hero .tagline {
+  max-width: 54ch;
+  line-height: 1.65;
+  color: var(--sl-color-gray-2);
+}
+
+/* Figure captions under screenshots */
+figure.eldamo-shot {
+  margin: 1.5rem 0 2rem;
+}
+
+figure.eldamo-shot img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+figure.eldamo-shot figcaption {
+  margin-top: 0.65rem;
+  font-size: 0.875rem;
+  color: var(--sl-color-gray-3);
+  text-align: center;
+}
+
+/* Theme-switched dual light/dark screenshot container */
+.theme-shot-dark {
+  display: block;
+}
+.theme-shot-light {
+  display: none;
+}
+:root[data-theme='light'] .theme-shot-dark {
+  display: none;
+}
+:root[data-theme='light'] .theme-shot-light {
+  display: block;
+}

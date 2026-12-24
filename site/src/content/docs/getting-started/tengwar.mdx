@@ -1,0 +1,34 @@
+---
+title: Tengwar Transliteration
+description: Render Quenya, Sindarin, Adûnaic, Black Speech, and English in Elvish Tengwar script 100% offline.
+---
+
+import { Image } from 'astro:assets';
+import tengwarLight from '../../../assets/screenshots/tengwar-light.webp';
+
+Eldamo Desktop bundles Benjamin Babut’s **Glaemscribe** engine together with three offline Tengwar web fonts — **Tengwar Annatar**, **Tengwar Eldamar**, and **Tengwar Parmaite** — using Glaemunicode Private-Use-Area (PUA) encoding so Elvish glyphs render accurately everywhere without external font downloads.
+
+<figure class="eldamo-shot">
+  <Image src={tengwarLight} alt="Eldamo Desktop Tengwar Transliterator showing live Elvish script rendering with mode and font selectors" />
+  <figcaption>The offline Tengwar Transliterator renders text live as you type and includes one-click sample phrases.</figcaption>
+</figure>
+
+## Live Tengwar on every entry
+
+Whenever you search, browse, or inspect an entry in the **Entry Details** rail, Eldamo automatically detects the entry’s language and renders its Tengwar transcription directly beside the headword.
+
+## Dedicated Tengwar Transliterator
+
+Open **Tengwar** from the left sidebar to transcribe your own phrases:
+
+1. **Choose a linguistic mode:**
+   - Quenya Classical
+   - Sindarin General Use
+   - Sindarin Beleriand
+   - Adûnaic
+   - Westron
+   - Black Speech
+   - English
+2. **Choose a calligraphic font:** Tengwar Annatar, Tengwar Eldamar, or Tengwar Parmaite.
+3. **Type or pick a preset:** Try famous passages (*"Elen síla lúmenn’ omentielvo"*, *"A Elbereth Gilthoniel"*, *"Ash nazg durbatulûk"*) or type your own Elvish text.
+4. **Copy output:** Click the copy button to copy the Glaemunicode character sequence to your clipboard for use in any app with a compatible Tengwar font installed.

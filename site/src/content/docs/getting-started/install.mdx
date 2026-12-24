@@ -1,0 +1,31 @@
+---
+title: Download & Install
+description: Download the latest signed macOS DMG, Windows installer, or Linux archive for Eldamo Desktop.
+---
+
+import DownloadSelector from '../../../components/DownloadSelector.astro';
+
+Eldamo Desktop ships as a lightweight native desktop app for **macOS**, **Windows**, and **Linux** (around 10–15 MB). The download picker below automatically selects your operating system and links straight to the latest GitHub Release.
+
+<DownloadSelector showDatabases={true} />
+
+## Platform notes
+
+### macOS
+- **Signed & Apple-notarized:** `Eldamo-macOS.dmg` is signed with a Developer ID certificate and notarized with the ticket stapled directly to `Eldamo Desktop.app`, so Gatekeeper verifies it cleanly even offline.
+- Drag **Eldamo Desktop** into your `/Applications` folder before launching so updates and settings persist cleanly.
+
+### Windows
+- Run `Eldamo-Windows-installer.exe` to install via the native NSIS wizard.
+- Because the Windows binary is not yet cloud-HSM signed, Windows Defender SmartScreen may show *"Windows protected your PC"*. Select **More info** → **Run anyway** if you downloaded directly from the official [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest) page.
+- Requires the standard Windows WebView2 runtime (preinstalled on Windows 11 and current Windows 10).
+
+### Linux
+- Extract `Eldamo-Linux.tar.gz` and run `./Eldamo` from the extracted folder.
+- Requires GTK3 and WebKit2GTK (`libwebkit2gtk-4.1` or `libwebkit2gtk-4.0`, standard on Ubuntu, Fedora, and Debian desktop installs).
+
+## Next step
+
+After installing, launch Eldamo Desktop and follow [First Launch & Choosing a Database](../first-launch/) to download your preferred offline or AI-ready lexicon database.
+
+*Looking to compile Eldamo Desktop from source instead? See [Building From Source & Developer Docs](../../project/developers/).*

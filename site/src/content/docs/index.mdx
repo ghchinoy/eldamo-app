@@ -1,0 +1,43 @@
+---
+title: Eldamo Desktop
+description: An offline-first desktop lexicon and optional AI research companion for J.R.R. Tolkien’s constructed languages.
+template: splash
+hero:
+  title: Explore Tolkien’s languages on your desktop.
+  tagline: Search 35,994+ entries across Quenya, Sindarin, Primitive Elvish, Adûnaic, and 44 other tongues — 100% offline, with optional conceptual search and Lexicon Grounded AI when you want it.
+  actions:
+    - text: Download for your OS
+      link: '#download'
+      icon: down-caret
+    - text: Read the user guide
+      link: getting-started/first-launch/
+      icon: right-arrow
+      variant: minimal
+---
+
+import { Image } from 'astro:assets';
+import DownloadSelector from '../../components/DownloadSelector.astro';
+import OfflineBoundary from '../../components/OfflineBoundary.astro';
+import StartingPoints from '../../components/StartingPoints.astro';
+import searchLight from '../../assets/screenshots/search-light.webp';
+import searchDark from '../../assets/screenshots/search-dark.webp';
+
+<figure class="eldamo-shot">
+  <div class="theme-shot-light">
+    <Image src={searchLight} alt="Eldamo Desktop in light mode showing Lexicon Search for 'star', live Tengwar glyphs, and Entry Details with grouped manuscript attestations" />
+  </div>
+  <div class="theme-shot-dark">
+    <Image src={searchDark} alt="Eldamo Desktop in dark mode showing Lexicon Search for 'star', live Tengwar glyphs, and Entry Details with grouped manuscript attestations" />
+  </div>
+  <figcaption>
+    Flagship Search, live Glaemscribe Tengwar rendering, and the docked Entry Details rail with grouped source attestations. Switch site theme in the header to preview Light &amp; Dark modes.
+  </figcaption>
+</figure>
+
+<div id="download">
+  <DownloadSelector showDatabases={false} />
+</div>
+
+<OfflineBoundary />
+
+<StartingPoints />

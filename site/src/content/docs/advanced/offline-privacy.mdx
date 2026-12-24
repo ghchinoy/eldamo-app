@@ -1,0 +1,30 @@
+---
+title: Offline Mode & Privacy Model
+description: Understand exactly what runs locally on your machine, when network requests occur, and how API keys and logs are protected.
+---
+
+Eldamo Desktop is engineered around a simple promise: **your dictionary should work without an internet connection, without an account, and without surveillance.**
+
+## Zero telemetry
+
+- Eldamo Desktop includes **no analytics**, **no crash-reporting beacons**, **no account sign-in**, and **no third-party font or CDN requests** at runtime.
+- Both the UI web fonts (Google Sans Flex / Code) and the Tengwar calligraphic fonts (Annatar, Eldamar, Parmaite) are bundled directly inside the desktop application.
+
+## Exact network boundary
+
+Eldamo Desktop only contacts the network when **you explicitly trigger** one of these actions:
+
+| User Action | Destination | Required? |
+|---|---|---|
+| Click **Download Database** in Settings | `github.com/ghchinoy/eldamo-app/releases/latest` | One-time setup (or copy `eldamo.db` manually) |
+| Click **Build Local DB** in Settings | `raw.githubusercontent.com/pfstrack/eldamo` (falls back to cached XML if offline) | Optional |
+| Run **AI Semantic Search** with AI enabled + key saved | `generativelanguage.googleapis.com` (`gemini-embedding-2`) | Optional |
+| Ask **Lexicon Assistant** with AI enabled + key saved | `generativelanguage.googleapis.com` (your chosen Gemini model, default `gemini-helium`) | Optional |
+
+If you choose the **Offline / Non-AI Database** (`eldamo-db-fts.zip`) and toggle **Enable Optional AI Features** off in Settings, Eldamo Desktop operates **100% air-gapped**.
+
+## Local file storage & secret redaction
+
+- **Lexicon database:** Stored locally in your OS application support directory (`eldamo.db`).
+- **Gemini API key (optional):** Stored locally in `gemini.key` with `0600` owner-only file permissions and transmitted solely via the `x-goog-api-key` HTTPS header (never in URL query parameters).
+- **Structured logs & diagnostics:** Every log line and **Copy Diagnostics** report passes through an automatic redaction filter that strips Google API keys (`AIza...`), bearer tokens, and sensitive attribute names before writing to disk or clipboard.

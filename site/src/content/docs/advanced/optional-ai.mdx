@@ -1,0 +1,46 @@
+---
+title: Optional AI & Lexicon Assistant
+description: Configure your Gemini API key, tune AI Semantic Search thresholds, and use Lexicon Grounded AI with gemini-helium.
+---
+
+import { Image } from 'astro:assets';
+import assistantLight from '../../../assets/screenshots/assistant-light.webp';
+
+AI features in Eldamo Desktop are **100% optional** and disabled until you choose to add your own Google AI Studio Gemini API key.
+
+## Enabling or disabling AI features
+
+Open **Settings → AI & API Key** (`⌘,` / `Ctrl+,`), or click the status pill in the bottom footer (`Offline · AI Opt-In` / `AI Ready`):
+
+1. **Master AI Toggle:** Turn **Enable Optional AI Features** off at any time to hide **Lexicon Assistant** from the sidebar and lock Search to Offline Keyword (FTS5) mode.
+2. **Gemini API Key:** Paste a key from [Google AI Studio](https://aistudio.google.com/apikey) and click **Save Key**. It is stored locally on your machine with `0600` owner-only permissions.
+3. **Model Selection:**
+   - **`gemini-helium` (Recommended default):** Strongest Tolkien etymological accuracy and citation grounding.
+   - **`gemini-3.5-flash-lite` (Fastest):** Lowest-latency conversational responses.
+   - **Custom model ID:** Enter any valid Gemini model identifier if you want to test newer releases.
+
+## AI Semantic Search & match thresholds
+
+With the **Full AI + Offline** database (`eldamo-db.zip`) and a saved Gemini API key, switch Search from **Offline Keyword (FTS)** to **AI Semantic Search**:
+
+- Ask conceptual queries rather than exact keywords — for example:
+  - *"words related to radiance or morning light"*
+  - *"ocean waves and sea foam"*
+  - *"starfish"*
+- Typing is debounced (350 ms) so you only trigger a single embedding request when you pause or press `Enter`.
+- **Match Threshold (`Min 45% Match` default):** Eldamo computes exact cosine similarity (`0%–100%`) between your query and precomputed 768-dim lexicon vectors. Because short English queries compared against multi-sentence dictionary entries typically score between `45%` and `75%`, the default threshold is calibrated to **`45%`**.
+- Changing the threshold dropdown (`All Matches`, `45%`, `55%`, `65%`, `75%`) or changing the **Language** filter re-filters the cached results **instantly with zero extra API calls**.
+
+## Lexicon Grounded AI Assistant
+
+Select **Lexicon Assistant** in the sidebar to ask natural-language questions about grammar, etymologies, dialects, or root families:
+
+<figure class="eldamo-shot">
+  <Image src={assistantLight} alt="Eldamo Lexicon Assistant showing grounded chat interface and offline fallback banner" />
+  <figcaption>Lexicon Assistant grounds every answer in retrieved Eldamo entries and renders clickable citation chips.</figcaption>
+</figure>
+
+- **Grounded retrieval:** Before calling Gemini, Eldamo retrieves the top matching entries from your local SQLite database and supplies them as authoritative context.
+- **Unattested-word guardrail:** The assistant is explicitly instructed to state when a word or concept is unattested rather than fabricating Elvish forms.
+- **Interactive citations:** Click any citation chip below an answer to inspect the original Eldamo entry in the **Entry Details** rail.
+- **Offline fallback:** If no API key is configured (or your network is offline), Lexicon Assistant still answers with the top grounded Eldamo matches straight from your local database.

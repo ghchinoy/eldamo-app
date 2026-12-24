@@ -1,0 +1,363 @@
+---
+const RELEASES_BASE = 'https://github.com/ghchinoy/eldamo-app/releases/latest';
+
+const platforms = [
+  {
+    id: 'macos',
+    label: 'macOS',
+    subtitle: 'Signed & Apple-notarized Universal DMG (Apple Silicon & Intel)',
+    assetName: 'Eldamo-macOS.dmg',
+    downloadUrl: `${RELEASES_BASE}/download/Eldamo-macOS.dmg`,
+    steps: 'Download the DMG, open it in Finder, and drag Eldamo Desktop into Applications.',
+    command: 'curl -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-macOS.dmg && hdiutil attach Eldamo-macOS.dmg',
+  },
+  {
+    id: 'windows',
+    label: 'Windows',
+    subtitle: 'Native NSIS Installer (Windows 10 / 11 x64)',
+    assetName: 'Eldamo-Windows-installer.exe',
+    downloadUrl: `${RELEASES_BASE}/download/Eldamo-Windows-installer.exe`,
+    steps: 'Run the installer. If Windows SmartScreen prompts "Windows protected your PC", select "More info" → "Run anyway".',
+    command: 'winget --version >nul 2>&1 & curl.exe -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-Windows-installer.exe',
+  },
+  {
+    id: 'linux',
+    label: 'Linux',
+    subtitle: 'GTK3 / WebKit2 Desktop Archive (x86_64)',
+    assetName: 'Eldamo-Linux.tar.gz',
+    downloadUrl: `${RELEASES_BASE}/download/Eldamo-Linux.tar.gz`,
+    steps: 'Extract the archive and run the Eldamo binary directly.',
+    command: 'curl -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-Linux.tar.gz && tar -xzf Eldamo-Linux.tar.gz && ./Eldamo',
+  },
+];
+
+const databases = [
+  {
+    name: 'Offline / Non-AI Database',
+    size: '~15 MB',
+    file: 'eldamo-db-fts.zip',
+    url: `${RELEASES_BASE}/download/eldamo-db-fts.zip`,
+    desc: 'Complete 35,994-entry lexicon, FTS5 search, A–Z browse, domains, concordance, etymologies, and Tengwar. Zero AI components.',
+  },
+  {
+    name: 'Full AI + Offline Database',
+    size: '~114 MB',
+    file: 'eldamo-db.zip',
+    url: `${RELEASES_BASE}/download/eldamo-db.zip`,
+    desc: 'Everything in the Offline edition plus precomputed 768-dim embeddings for optional conceptual semantic search.',
+  },
+];
+
+interface Props {
+  showDatabases?: boolean;
+}
+const { showDatabases = false } = Astro.props;
+const uid = Math.random().toString(36).slice(2, 8);
+---
+
+<section class="eldamo-download not-content" data-download-widget={uid}>
+  <div class="dl-tabs" role="tablist" aria-label="Choose your operating system">
+    {platforms.map((p, idx) => (
+      <button
+        type="button"
+        role="tab"
+        class="dl-tab"
+        data-os-tab={p.id}
+        aria-selected={idx === 0 ? 'true' : 'false'}
+        aria-controls={`panel-${uid}-${p.id}`}
+        id={`tab-${uid}-${p.id}`}
+      >
+        {p.label}
+      </button>
+    ))}
+  </div>
+
+  {platforms.map((p, idx) => (
+    <div
+      class="dl-panel"
+      role="tabpanel"
+      id={`panel-${uid}-${p.id}`}
+      aria-labelledby={`tab-${uid}-${p.id}`}
+      data-os-panel={p.id}
+      hidden={idx !== 0}
+    >
+      <div class="dl-header">
+        <div>
+          <h3 class="dl-title">Eldamo Desktop for {p.label}</h3>
+          <p class="dl-sub">{p.subtitle}</p>
+        </div>
+        <a class="dl-primary-btn" href={p.downloadUrl}>
+          Download {p.assetName}
+        </a>
+      </div>
+
+      <p class="dl-steps">{p.steps}</p>
+
+      <div class="dl-cmd-row">
+        <code class="dl-code">{p.command}</code>
+        <button type="button" class="dl-copy-btn" data-copy-cmd={p.command}>
+          Copy
+        </button>
+      </div>
+    </div>
+  ))}
+
+  <p class="dl-meta">
+    All downloads point to the <a href={RELEASES_BASE} target="_blank" rel="noopener">latest GitHub Release</a>.
+    First launch downloads your chosen lexicon database right inside <strong>Settings → Database</strong>.
+  </p>
+
+  {showDatabases && (
+    <div class="dl-db-grid">
+      {databases.map((db) => (
+        <div class="dl-db-card">
+          <div class="dl-db-top">
+            <strong>{db.name}</strong>
+            <span class="dl-pill">{db.size}</span>
+          </div>
+          <p>{db.desc}</p>
+          <a href={db.url} class="dl-db-link">Direct download ({db.file})</a>
+        </div>
+      ))}
+    </div>
+  )}
+</section>
+
+<script>
+  function detectOS(): 'macos' | 'windows' | 'linux' {
+    const ua = (navigator.userAgent || '').toLowerCase();
+    const plat = ((navigator as unknown as { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || '').toLowerCase();
+    if (plat.includes('win') || ua.includes('windows')) return 'windows';
+    if (plat.includes('linux') || ua.includes('linux')) return 'linux';
+    return 'macos';
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-download-widget]').forEach((root) => {
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-os-tab]'));
+    const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-os-panel]'));
+
+    const activate = (osId: string) => {
+      tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.osTab === osId)));
+      panels.forEach((p) => {
+        p.hidden = p.dataset.osPanel !== osId;
+      });
+    };
+
+    activate(detectOS());
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        if (tab.dataset.osTab) activate(tab.dataset.osTab);
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy-cmd]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.dataset.copyCmd || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => {
+            btn.textContent = orig;
+          }, 1600);
+        } catch {
+          // ignore clipboard errors
+        }
+      });
+    });
+  });
+</script>
+
+<style>
+  .eldamo-download {
+    margin-block: 1.5rem 2rem;
+    border: 1px solid var(--eldamo-border);
+    border-radius: 14px;
+    background: var(--eldamo-surface-card);
+    padding: 1.25rem 1.5rem;
+  }
+
+  .dl-tabs {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 10px;
+    background: var(--sl-color-black);
+    border: 1px solid var(--eldamo-border);
+    margin-bottom: 1.25rem;
+  }
+
+  .dl-tab {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--sl-color-gray-3);
+    font: 500 0.92rem / 1.2 var(--sl-font);
+    padding: 0.5rem 1rem;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .dl-tab:hover {
+    color: var(--sl-color-white);
+  }
+
+  .dl-tab[aria-selected='true'] {
+    background: var(--sl-color-accent);
+    color: #ffffff;
+  }
+
+  :root:not([data-theme='light']) .dl-tab[aria-selected='true'] {
+    color: #0b162a;
+  }
+
+  .dl-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .dl-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+
+  .dl-sub {
+    margin: 0.25rem 0 0;
+    font-size: 0.9rem;
+    color: var(--sl-color-gray-3);
+  }
+
+  .dl-primary-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.65rem 1.2rem;
+    border-radius: 999px;
+    background: var(--sl-color-accent);
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 0.92rem;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  :root:not([data-theme='light']) .dl-primary-btn {
+    color: #0b162a;
+  }
+
+  .dl-primary-btn:hover {
+    filter: brightness(1.08);
+  }
+
+  .dl-steps {
+    margin: 0.5rem 0 1rem;
+    font-size: 0.95rem;
+    color: var(--sl-color-gray-2);
+    line-height: 1.6;
+  }
+
+  .dl-cmd-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: 8px;
+    background: var(--sl-color-black);
+    border: 1px solid var(--eldamo-border);
+    overflow-x: auto;
+  }
+
+  .dl-code {
+    font-family: var(--sl-font-mono);
+    font-size: 0.82rem;
+    color: var(--sl-color-gray-1);
+    white-space: nowrap;
+  }
+
+  .dl-copy-btn {
+    flex-shrink: 0;
+    border: 1px solid var(--eldamo-border);
+    background: var(--eldamo-surface-card);
+    color: var(--sl-color-gray-1);
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 0.3rem 0.7rem;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .dl-copy-btn:hover {
+    border-color: var(--sl-color-accent);
+  }
+
+  .dl-meta {
+    margin: 1rem 0 0;
+    font-size: 0.86rem;
+    color: var(--sl-color-gray-3);
+  }
+
+  .dl-meta a {
+    color: var(--sl-color-accent);
+    text-underline-offset: 0.18em;
+  }
+
+  .dl-db-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--eldamo-border);
+  }
+
+  .dl-db-card {
+    padding: 1rem;
+    border-radius: 10px;
+    background: var(--sl-color-black);
+    border: 1px solid var(--eldamo-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .dl-db-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: var(--sl-color-white);
+  }
+
+  .dl-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: var(--eldamo-gold-soft);
+    color: var(--eldamo-gold);
+  }
+
+  .dl-db-card p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--sl-color-gray-2);
+  }
+
+  .dl-db-link {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--sl-color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+</style>

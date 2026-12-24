@@ -1,0 +1,46 @@
+---
+title: Shortcuts, Themes & Diagnostics
+description: Keyboard shortcuts, light/dark themes, the Activity & Error Log drawer, and local structured diagnostic exports.
+---
+
+import { Image } from 'astro:assets';
+import activityLogLight from '../../../assets/screenshots/activity-log-light.webp';
+
+## Keyboard shortcuts
+
+| macOS | Windows / Linux | Action |
+|---|---|---|
+| `⌘B` | `Ctrl+B` | Collapse or expand the left sidebar |
+| `⌘,` | `Ctrl+,` | Open **Settings** |
+| `⌘⇧L` | `Ctrl+Shift+L` | Open or close the **Activity & Error Log** drawer |
+| `Enter` | `Enter` | Run search immediately (bypasses vector debounce) or send chat message |
+| `Esc` | `Esc` | Close the open dialog or side panel |
+
+## Appearance & themes
+
+Open **Settings → Appearance** to switch between:
+- **System Auto** — follows your macOS, Windows, or Linux dark/light preference automatically.
+- **Light** — warm parchment surfaces with Eldamo cobalt-blue accents.
+- **Dark** — deep obsidian surfaces with legible gold headwords and glowing Tengwar script.
+
+## Activity & Error Log drawer
+
+Click the **bell icon** in the top-right header, press `⌘⇧L` (`Ctrl+Shift+L`), or choose **Eldamo → Activity & Error Log** from the native OS menu bar to inspect a transparent local audit trail of your current session:
+
+<figure class="eldamo-shot">
+  <Image src={activityLogLight} alt="Eldamo Desktop Activity and Error Log side panel showing database load event and Copy Diagnostics button" />
+  <figcaption>The Activity &amp; Error Log tracks local DB loads, offline fallbacks, optional AI request metadata, and errors.</figcaption>
+</figure>
+
+- **What gets recorded:** Database startup/sync status, offline search fallbacks, optional AI call metadata (model name, match/citation count, latency, HTTP status), and errors.
+- **What is never recorded:** Your Gemini API key and your Lexicon Assistant prompt text are never written to the log.
+- **Copy Diagnostics:** Click **Copy Diagnostics** in the drawer footer to copy a privacy-safe diagnostic report (app version, OS, database stats, log file path, recent activity, and redacted log tail) for troubleshooting or filing a GitHub issue.
+
+## Local log files (power users)
+
+Eldamo writes size-rotating structured JSONL logs (`2 MiB` max, 2 backups, `0600` permissions):
+- **macOS:** `~/Library/Application Support/eldamo-app/logs/eldamo.log`
+- **Linux:** `~/.config/eldamo-app/logs/eldamo.log`
+- **Windows:** `%AppData%\eldamo-app\logs\eldamo.log`
+
+To increase verbosity when troubleshooting, launch Eldamo with `ELDAMO_LOG_LEVEL=debug`.

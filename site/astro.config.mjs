@@ -1,0 +1,66 @@
+// @ts-check
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+import starlightLlmsTxt from 'starlight-llms-txt';
+
+const base = process.env.PUBLIC_BASE_PATH ?? '/eldamo-app';
+
+export default defineConfig({
+  site: 'https://ghchinoy.github.io',
+  base,
+  output: 'static',
+  integrations: [
+    starlight({
+      title: 'Eldamo Desktop',
+      description:
+        'An offline-first desktop lexicon and optional AI research companion for J.R.R. Tolkien’s constructed languages.',
+      favicon: '/favicon.svg',
+      social: [
+        {
+          icon: 'github',
+          label: 'GitHub',
+          href: 'https://github.com/ghchinoy/eldamo-app',
+        },
+      ],
+      customCss: ['./src/styles/custom.css'],
+      credits: false,
+      editLink: {
+        baseUrl: 'https://github.com/ghchinoy/eldamo-app/edit/main/site/',
+      },
+      sidebar: [
+        {
+          label: 'New Users',
+          items: [
+            { label: 'Download & Install', slug: 'getting-started/install' },
+            { label: 'First Launch & Databases', slug: 'getting-started/first-launch' },
+            { label: 'Searching & Browsing', slug: 'getting-started/searching' },
+            { label: 'Tengwar Transliteration', slug: 'getting-started/tengwar' },
+            { label: 'Reading Entries & Badges', slug: 'getting-started/reading-entries' },
+          ],
+        },
+        {
+          label: 'Advanced Users',
+          items: [
+            { label: 'Etymology & Source Concordance', slug: 'advanced/etymology-concordance' },
+            { label: 'Optional AI & Lexicon Assistant', slug: 'advanced/optional-ai' },
+            { label: 'Shortcuts, Themes & Diagnostics', slug: 'advanced/shortcuts-diagnostics' },
+            { label: 'Offline Mode & Privacy Model', slug: 'advanced/offline-privacy' },
+          ],
+        },
+        {
+          label: 'Project & Developers',
+          items: [
+            { label: 'Building From Source & Docs', slug: 'project/developers' },
+            { label: 'Credits, Dataset & License', slug: 'project/credits' },
+          ],
+        },
+      ],
+      plugins: [
+        starlightLlmsTxt({
+          details:
+            'Eldamo Desktop is an offline-first macOS, Windows, and Linux lexicon app for Tolkien’s languages with optional Gemini semantic search and Lexicon Grounded AI.',
+        }),
+      ],
+    }),
+  ],
+});

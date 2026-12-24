@@ -1,0 +1,50 @@
+---
+title: Searching & Browsing the Lexicon
+description: Master offline FTS5 keyword search, A–Z alphabetical browsing, semantic domains, and language period filters.
+---
+
+import { Image } from 'astro:assets';
+import searchLight from '../../../assets/screenshots/search-light.webp';
+import searchDark from '../../../assets/screenshots/search-dark.webp';
+
+Every core exploration surface in Eldamo Desktop runs **100% offline** directly against your local SQLite database.
+
+## Offline Keyword Search (FTS5)
+
+**Search** is the flagship view and updates instantaneously as you type:
+
+- **Direct Elvish headwords:** `elen`, `calë`, `galad`, `mellon`, `namárië`
+- **English glosses & notes:** `star`, `starfish`, `radiance`, `king`, `silver`
+- **Prefix wildcards:** `star*` matches *star*, *starlight*, *starfish*, *star-folk*
+- **Exact phrases:** `"bright star"` matches the exact English phrase in glosses and commentary
+
+Use the **Language** dropdown to narrow results to a single tongue (such as Quenya `q`, Sindarin `s`, Neo-Quenya `nq`, or Primitive Elvish `p`).
+
+<figure class="eldamo-shot">
+  <div class="theme-shot-light">
+    <Image src={searchLight} alt="Lexicon Search in light theme with results for star and Entry Details rail open" />
+  </div>
+  <div class="theme-shot-dark">
+    <Image src={searchDark} alt="Lexicon Search in dark theme with results for star and Entry Details rail open" />
+  </div>
+  <figcaption>Click any result card to open its full etymology, notes, and source attestations side by side in the Entry Details rail.</figcaption>
+</figure>
+
+## Browse A–Z
+
+Select **Browse A–Z** from the left sidebar to scan the lexicon alphabetically. Combine any starting letter with a language filter to study vocabulary systematically across a specific tongue.
+
+## Semantic Domains
+
+Select **Domains** to explore Tolkien’s vocabulary by conceptual category (such as *Physical World → Star*, *Light*, *Water*, *Plants*, *Emotions*, or *Kinship*). First pick a high-level **Domain Group**, then refine by **Category**.
+
+## The 48 Language Varieties & Eras
+
+Eldamo preserves Tolkien’s internal linguistic history across four eras:
+
+| Era | Example Languages |
+|---|---|
+| **Neo-Elvish (Community Standard)** | Neo-Quenya (`nq`), Neo-Sindarin (`ns`), Neo-Primitive Elvish (`np`) |
+| **Late Period (1950–1973)** | Quenya (`q`), Sindarin (`s`), Primitive Elvish (`p`), Telerin (`t`), Adûnaic (`ad`), Westron (`wes`), Khuzdul (`kh`), Black Speech (`bs`) |
+| **Middle Period (1930–1950)** | Middle Quenya (`mq`), Noldorin (`n`), Ilkorin (`ilk`), Danian (`dan`) |
+| **Early Period (1910–1930)** | Early Quenya (`eq`), Gnomish (`g`), Early Noldorin (`en`), Early Primitive (`ep`) |

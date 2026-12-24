@@ -1,0 +1,37 @@
+---
+title: First Launch & Choosing a Database
+description: Pick between the compact Offline/Non-AI database or the Full AI-ready database on first launch.
+---
+
+import { Image } from 'astro:assets';
+import settingsLight from '../../../assets/screenshots/settings-light.webp';
+
+To keep the desktop installer small and let you choose whether you want AI features at all, Eldamo Desktop downloads the lexicon database separately on first launch.
+
+## Step 1: Welcome Guide
+
+When you open Eldamo Desktop for the first time, the **Welcome Guide** introduces the offline-first workflow and gives you one-click shortcuts to **Settings → Database** and **Settings → AI & API Key**.
+
+If you check *"Don't show this welcome dialog again"* and ever want to revisit it later, open **About Eldamo** (sidebar footer or macOS menu) and click **Welcome Guide**.
+
+## Step 2: Choose your database edition
+
+Open **Settings** (`⌘,` on macOS, `Ctrl+,` on Windows/Linux) and go to the **Database** tab:
+
+<figure class="eldamo-shot">
+  <Image src={settingsLight} alt="Eldamo Desktop Settings Database tab showing Offline FTS vs Full AI Vector database options" />
+  <figcaption>Settings → Database lets you choose between the compact Offline edition, the Full AI-ready edition, or a local XML rebuild.</figcaption>
+</figure>
+
+| Edition | Download Size | What’s Inside | Best For |
+|---|---:|---|---|
+| **Offline / Non-AI (`eldamo-db-fts.zip`)** | ~15 MB | Complete 35,994-entry lexicon, FTS5 full-text index, A–Z browse, domains, concordance, etymologies, Tengwar | Anyone who wants a compact, 100% offline dictionary with zero AI components |
+| **Full AI + Offline (`eldamo-db.zip`)** | ~114 MB | Everything above **plus** precomputed 768-dimensional semantic vectors | Users who want optional conceptual semantic search alongside offline search |
+
+Click **Download Database**. A progress bar in the status footer tracks download and extraction, and the app immediately activates search once complete.
+
+## Switching or updating later
+
+- You can switch between the **Offline** and **Full** database editions at any time in **Settings → Database**.
+- You can also click **Build Local DB from XML** to compile a fresh database locally from upstream `eldamo-data.xml` (takes ~2 seconds for Offline FTS5).
+- Your active database path, dataset version (e.g., `v0.8.14`), and word count (`35,994 words`) are always shown in **Settings → Database** and the status footer.
