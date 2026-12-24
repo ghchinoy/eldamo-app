@@ -25,7 +25,7 @@ export class StatusFooter extends LitElement {
     try {
       this.version = await invokeApi<string>("get_app_version");
     } catch {
-      this.version = "0.2.0";
+      this.version = "0.2.1";
     }
   }
 
@@ -151,7 +151,7 @@ export class StatusFooter extends LitElement {
                     ${modeLabel}
                   </lustrous-button>
                   <lustrous-text variant="caption" muted>
-                    Eldamo App v${this.version || "0.2.0"}
+                    Eldamo App v${this.version || "0.2.1"}
                   </lustrous-text>
                 </lustrous-flex>
               </lustrous-flex>

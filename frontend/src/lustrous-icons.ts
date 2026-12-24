@@ -1,4 +1,5 @@
 import {
+  add,
   autorenew,
   bell,
   book,
@@ -29,6 +30,7 @@ import {
   send,
   settings,
   sideNav,
+  stop,
   unpin,
   visibility,
   visibilityOff,
@@ -38,6 +40,7 @@ import {
 
 // Register only the core icons used by Eldamo Desktop (tree-shakable, zero static SVG assets).
 registerLustrousIcons({
+  add,
   autorenew,
   bell,
   book,
@@ -68,6 +71,7 @@ registerLustrousIcons({
   send,
   settings,
   sideNav,
+  stop,
   unpin,
   visibility,
   visibilityOff,

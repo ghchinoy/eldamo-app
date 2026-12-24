@@ -10,6 +10,8 @@ export function BrowseByCategory(arg1:string,arg2:any,arg3:any):Promise<db.Brows
 
 export function BrowseWords(arg1:any,arg2:any,arg3:any,arg4:any):Promise<db.BrowseResult>;
 
+export function CancelAssistantTurn():Promise<void>;
+
 export function ClearNotificationHistory():Promise<void>;
 
 export function ExportDiagnostics():Promise<app.DiagnosticsBundle>;
@@ -44,6 +46,8 @@ export function NotifyOpenNotifications():Promise<void>;
 
 export function Quit():Promise<void>;
 
+export function ResetAssistantSession():Promise<void>;
+
 export function SearchFTS(arg1:string,arg2:any,arg3:any,arg4:any):Promise<Array<db.SearchResult>>;
 
 export function SearchVector(arg1:Array<number>,arg2:any):Promise<Array<db.SearchResult>>;
@@ -53,6 +57,8 @@ export function SearchVectorQuery(arg1:string,arg2:any):Promise<Array<db.SearchR
 export function SetAPIKey(arg1:string):Promise<void>;
 
 export function SetGeminiModel(arg1:string):Promise<void>;
+
+export function StartAssistantTurn(arg1:string):Promise<string>;
 
 export function StartBuildLocalDB(arg1:boolean):Promise<void>;
 

@@ -127,6 +127,26 @@ export function onOpenConfig(callback: () => void): () => void {
   return () => {};
 }
 
+export interface AssistantStreamEvent {
+  turn_id: string;
+  type: "delta" | "tool_start" | "tool_done" | "done" | "cancelled" | "error";
+  delta?: string;
+  text?: string;
+  tool_name?: string;
+  tools_used?: string[];
+  citations?: WordEntry[];
+  error?: string;
+}
+
+export function onAssistantStream(callback: (event: AssistantStreamEvent) => void): () => void {
+  const win = window as any;
+  if (win.runtime?.EventsOn) {
+    win.runtime.EventsOn("assistant_stream", callback);
+    return () => win.runtime?.EventsOff("assistant_stream", callback);
+  }
+  return () => {};
+}
+
 export function onOpenNotifications(callback: () => void): () => void {
   const win = window as any;
   if (win.runtime?.EventsOn) {
@@ -201,6 +221,15 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     }
     if (cmd === "ask_assistant") {
       return (await app.AskAssistant(args?.prompt)) as T;
+    }
+    if (cmd === "start_assistant_turn") {
+      return (await app.StartAssistantTurn(args?.prompt)) as T;
+    }
+    if (cmd === "cancel_assistant_turn") {
+      return (await app.CancelAssistantTurn()) as T;
+    }
+    if (cmd === "reset_assistant_session") {
+      return (await app.ResetAssistantSession()) as T;
     }
     if (cmd === "get_notification_history") {
       return (await app.GetNotificationHistory()) as T;
@@ -362,7 +391,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     } as unknown as T;
   }
   if (cmd === "get_app_version") {
-    return "0.2.0" as unknown as T;
+    return "0.2.1" as unknown as T;
   }
   if (cmd === "get_gemini_model") {
     return "gemini-helium" as unknown as T;
@@ -379,6 +408,12 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
   }
   if (cmd === "clear_notification_history") {
     return undefined as unknown as T;
+  }
+  if (cmd === "cancel_assistant_turn" || cmd === "reset_assistant_session") {
+    return undefined as unknown as T;
+  }
+  if (cmd === "start_assistant_turn") {
+    return `mock-turn-${Date.now()}` as unknown as T;
   }
   if (cmd === "export_diagnostics") {
     return {

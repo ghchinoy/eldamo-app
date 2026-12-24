@@ -7,30 +7,56 @@ import "@ghchinoy/lustrous-lit/components/lustrous-scrollable-box";
 import "@ghchinoy/lustrous-lit/components/lustrous-spinner";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-text-area";
-import { invokeApi } from "../api";
+import { AssistantStreamEvent, invokeApi, isWails, onAssistantStream } from "../api";
+import { renderMarkdown } from "../utils/markdown";
 import { WordEntry } from "./result-card";
 
 export interface ChatMessage {
   id: string;
+  turnId?: string;
   sender: "user" | "assistant";
   text: string;
   citations?: WordEntry[];
+  toolsUsed?: string[];
+  streaming?: boolean;
+  cancelled?: boolean;
   timestamp: string;
+}
+
+const WELCOME_GREETING =
+  "Mae govannen! I am the Eldamo Lexicon Assistant. Ask me anything about Tolkien's Elvish languages, words, roots, or etymologies.";
+
+function makeWelcomeMessage(): ChatMessage {
+  return {
+    id: `welcome-${Date.now()}`,
+    sender: "assistant",
+    text: WELCOME_GREETING,
+    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+  };
+}
+
+function formatToolLabel(name: string): string {
+  const labels: Record<string, string> = {
+    local__search_fts: "Lexicon FTS Search",
+    local__search_vector: "Semantic Vector Search",
+    local__get_entry: "Entry Details",
+    local__get_concordance: "Root Concordance",
+    local__get_attestations_by_source: "Source Attestations",
+  };
+  return labels[name] || name;
 }
 
 @customElement("eldamo-chat-bar")
 export class EldamoChatBar extends LitElement {
   @property({ type: Boolean }) hasApiKey = false;
-  @state() private messages: ChatMessage[] = [
-    {
-      id: "welcome-1",
-      sender: "assistant",
-      text: "Mae govannen! I am the Eldamo Lexicon Assistant. Ask me anything about Tolkien's Elvish languages, words, roots, or etymologies.",
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    },
-  ];
+  @state() private messages: ChatMessage[] = [makeWelcomeMessage()];
   @state() private inputPrompt = "";
   @state() private loading = false;
+  @state() private activeTurnId = "";
+  @state() private activeToolName = "";
+
+  private unbindStream: (() => void) | null = null;
+  private pendingEvents: AssistantStreamEvent[] = [];
 
   static styles = css`
     :host {
@@ -109,8 +135,91 @@ export class EldamoChatBar extends LitElement {
       gap: var(--lustrous-space-xs);
     }
 
-    .assistant-text {
-      white-space: pre-wrap;
+    .assistant-markdown {
+      font-family: var(--lustrous-font-body);
+      font-size: 0.9375rem;
+      line-height: 1.6;
+      color: var(--lustrous-color-on-surface);
+      overflow-wrap: break-word;
+    }
+
+    .md-root {
+      display: flex;
+      flex-direction: column;
+      gap: var(--lustrous-space-s);
+    }
+
+    .md-p {
+      margin: 0;
+    }
+
+    .md-h1,
+    .md-h2,
+    .md-h3 {
+      margin: var(--lustrous-space-xs) 0 0;
+      font-weight: 600;
+      color: var(--eldamo-gold-bright);
+    }
+
+    .md-h1 { font-size: 1.05rem; }
+    .md-h2 { font-size: 0.98rem; }
+    .md-h3 { font-size: 0.94rem; }
+
+    .md-ul,
+    .md-ol {
+      margin: 0;
+      padding-inline-start: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: var(--lustrous-space-xs);
+    }
+
+    .md-li {
+      margin: 0;
+    }
+
+    .md-li-sub {
+      margin-top: 2px;
+      color: var(--lustrous-color-on-surface-variant);
+      font-size: 0.875rem;
+    }
+
+    .md-strong {
+      font-weight: 600;
+      color: var(--lustrous-color-on-surface);
+    }
+
+    .md-em {
+      font-style: italic;
+    }
+
+    .md-code {
+      font-family: var(--lustrous-font-code);
+      font-size: 0.84em;
+      padding: 1px 5px;
+      border-radius: var(--lustrous-radius-xs);
+      background-color: var(--lustrous-color-surface-container-high);
+    }
+
+    .md-pre {
+      margin: 0;
+      padding: var(--lustrous-space-m);
+      border-radius: var(--lustrous-radius-s);
+      background-color: var(--lustrous-color-surface-container-high);
+      font-family: var(--lustrous-font-code);
+      font-size: 0.82rem;
+      overflow-x: auto;
+    }
+
+    .tool-activity {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--lustrous-space-s);
+      padding-block: var(--lustrous-space-xs);
+      padding-inline: var(--lustrous-space-m);
+      border-radius: var(--lustrous-radius-full);
+      background-color: var(--lustrous-color-surface-container-high);
+      align-self: flex-start;
     }
 
     .composer-area {
@@ -128,6 +237,73 @@ export class EldamoChatBar extends LitElement {
     }
   `;
 
+  connectedCallback() {
+    super.connectedCallback();
+    this.unbindStream = onAssistantStream((ev) => this.handleStreamEvent(ev));
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this.unbindStream) {
+      this.unbindStream();
+      this.unbindStream = null;
+    }
+  }
+
+  private handleStreamEvent(ev: AssistantStreamEvent) {
+    if (!ev.turn_id) return;
+    if (!this.activeTurnId) {
+      if (this.loading) {
+        this.pendingEvents.push(ev);
+      }
+      return;
+    }
+    if (ev.turn_id !== this.activeTurnId) return;
+
+    if (ev.type === "tool_start") {
+      this.activeToolName = ev.tool_name || "";
+      this.scrollToBottom();
+      return;
+    }
+
+    if (ev.type === "tool_done") {
+      this.activeToolName = "";
+      return;
+    }
+
+    if (ev.type === "delta" && ev.delta) {
+      this.messages = this.messages.map((m) =>
+        m.turnId === ev.turn_id ? { ...m, text: m.text + ev.delta } : m
+      );
+      this.scrollToBottom();
+      return;
+    }
+
+    if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") {
+      this.activeToolName = "";
+      this.loading = false;
+      this.activeTurnId = "";
+      this.messages = this.messages.map((m) => {
+        if (m.turnId !== ev.turn_id) return m;
+        const finalText =
+          ev.text ||
+          m.text ||
+          (ev.type === "cancelled"
+            ? "(Generation stopped)"
+            : ev.error || "No response received.");
+        return {
+          ...m,
+          text: finalText,
+          citations: Array.isArray(ev.citations) ? ev.citations : m.citations,
+          toolsUsed: Array.isArray(ev.tools_used) ? ev.tools_used : m.toolsUsed,
+          streaming: false,
+          cancelled: ev.type === "cancelled",
+        };
+      });
+      this.scrollToBottom();
+    }
+  }
+
   private handleKeyDown(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -139,40 +315,110 @@ export class EldamoChatBar extends LitElement {
     const prompt = this.inputPrompt.trim();
     if (!prompt || this.loading) return;
 
+    const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: "user",
       text: prompt,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      timestamp: now,
     };
 
     this.messages = [...this.messages, userMsg];
     this.inputPrompt = "";
     this.loading = true;
+    this.activeToolName = "";
+    this.scrollToBottom();
+
+    // Use streaming Wails events when running inside the desktop app;
+    // fall back to single-shot invokeApi in standalone Vite web dev mode.
+    if (isWails()) {
+      const assistantId = `assistant-${Date.now()}`;
+      this.pendingEvents = [];
+      try {
+        const turnId = await invokeApi<string>("start_assistant_turn", { prompt });
+        this.activeTurnId = turnId;
+        this.messages = [
+          ...this.messages,
+          {
+            id: assistantId,
+            turnId,
+            sender: "assistant",
+            text: "",
+            streaming: true,
+            timestamp: now,
+          },
+        ];
+        const buffered = this.pendingEvents;
+        this.pendingEvents = [];
+        for (const ev of buffered) {
+          this.handleStreamEvent(ev);
+        }
+        this.scrollToBottom();
+      } catch (e) {
+        console.error("Failed to start streaming assistant turn:", e);
+        this.loading = false;
+        this.activeTurnId = "";
+        this.messages = [
+          ...this.messages,
+          {
+            id: assistantId,
+            sender: "assistant",
+            text: "Sorry, I encountered an error starting your query.",
+            timestamp: now,
+          },
+        ];
+      }
+      return;
+    }
 
     try {
       const res: { answer: string; citations?: WordEntry[] } = await invokeApi("ask_assistant", { prompt });
-      const assistantMsg: ChatMessage = {
-        id: `assistant-${Date.now()}`,
-        sender: "assistant",
-        text: res.answer || "No response received.",
-        citations: Array.isArray(res.citations) ? res.citations : [],
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      };
-      this.messages = [...this.messages, assistantMsg];
+      this.messages = [
+        ...this.messages,
+        {
+          id: `assistant-${Date.now()}`,
+          sender: "assistant",
+          text: res.answer || "No response received.",
+          citations: Array.isArray(res.citations) ? res.citations : [],
+          timestamp: now,
+        },
+      ];
     } catch (e) {
       console.error("Assistant query error:", e);
-      const errorMsg: ChatMessage = {
-        id: `assistant-${Date.now()}`,
-        sender: "assistant",
-        text: "Sorry, I encountered an error answering your query.",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      };
-      this.messages = [...this.messages, errorMsg];
+      this.messages = [
+        ...this.messages,
+        {
+          id: `assistant-${Date.now()}`,
+          sender: "assistant",
+          text: "Sorry, I encountered an error answering your query.",
+          timestamp: now,
+        },
+      ];
     } finally {
       this.loading = false;
       this.scrollToBottom();
     }
+  }
+
+  private async handleStop() {
+    if (!this.loading) return;
+    try {
+      await invokeApi("cancel_assistant_turn");
+    } catch (e) {
+      console.error("Failed to cancel assistant turn:", e);
+    }
+  }
+
+  private async handleNewChat() {
+    try {
+      await invokeApi("reset_assistant_session");
+    } catch (e) {
+      console.warn("Failed to reset assistant session:", e);
+    }
+    this.loading = false;
+    this.activeTurnId = "";
+    this.activeToolName = "";
+    this.messages = [makeWelcomeMessage()];
   }
 
   private scrollToBottom() {
@@ -181,7 +427,7 @@ export class EldamoChatBar extends LitElement {
       if (scroller) {
         scroller.scrollTop = scroller.scrollHeight;
       }
-    }, 50);
+    }, 30);
   }
 
   private handleSelectCitation(pageID: number) {
@@ -202,9 +448,19 @@ export class EldamoChatBar extends LitElement {
             <lustrous-text class="chat-title" variant="headline-small" heading="2">
               Eldamo Lexicon Assistant
             </lustrous-text>
-            <lustrous-badge tone=${this.hasApiKey ? "positive" : "default"}>
-              ${this.hasApiKey ? "Lexicon Grounded AI" : "Offline Lexicon Fallback"}
-            </lustrous-badge>
+            <lustrous-flex align="center" gap="s">
+              <lustrous-badge tone=${this.hasApiKey ? "positive" : "default"}>
+                ${this.hasApiKey ? "Lexicon Grounded AI" : "Offline Lexicon Fallback"}
+              </lustrous-badge>
+              <lustrous-button
+                variant="outline"
+                size="xs"
+                icon="add"
+                @click=${this.handleNewChat}
+              >
+                New Chat
+              </lustrous-button>
+            </lustrous-flex>
           </lustrous-flex>
         </div>
 
@@ -233,7 +489,38 @@ export class EldamoChatBar extends LitElement {
                 : html`
                     <div class="bubble-assistant">
                       <lustrous-text variant="overline" muted>Assistant</lustrous-text>
-                      <lustrous-text class="assistant-text" variant="body-medium" block>${m.text}</lustrous-text>
+
+                      ${m.streaming && this.activeToolName
+                        ? html`
+                            <div class="tool-activity">
+                              <lustrous-spinner size="s" label="Consulting local lexicon"></lustrous-spinner>
+                              <lustrous-text variant="caption" muted>
+                                Consulting ${formatToolLabel(this.activeToolName)}…
+                              </lustrous-text>
+                            </div>
+                          `
+                        : ""}
+
+                      ${m.text
+                        ? html`<div class="assistant-markdown">${renderMarkdown(m.text)}</div>`
+                        : m.streaming && !this.activeToolName
+                        ? html`<lustrous-spinner size="s" label="Generating response"></lustrous-spinner>`
+                        : ""}
+
+                      ${m.cancelled
+                        ? html`<lustrous-text variant="caption" muted>Stopped by user.</lustrous-text>`
+                        : ""}
+
+                      ${m.toolsUsed && m.toolsUsed.length > 0
+                        ? html`
+                            <lustrous-flex align="center" gap="xs" wrap="wrap">
+                              <lustrous-text variant="caption" muted>Lexicon Tools:</lustrous-text>
+                              ${m.toolsUsed.map(
+                                (t) => html`<lustrous-badge size="compact">${formatToolLabel(t)}</lustrous-badge>`
+                              )}
+                            </lustrous-flex>
+                          `
+                        : ""}
 
                       ${m.citations && m.citations.length > 0
                         ? html`
@@ -259,15 +546,6 @@ export class EldamoChatBar extends LitElement {
                     </div>
                   `
             )}
-
-            ${this.loading
-              ? html`
-                  <div class="bubble-assistant">
-                    <lustrous-text variant="overline" muted>Assistant</lustrous-text>
-                    <lustrous-spinner size="s" label="Generating response"></lustrous-spinner>
-                  </div>
-                `
-              : ""}
           </div>
         </lustrous-scrollable-box>
 
@@ -283,15 +561,28 @@ export class EldamoChatBar extends LitElement {
             @input=${(e: Event) => (this.inputPrompt = (e.target as HTMLTextAreaElement).value)}
             @keydown=${this.handleKeyDown}
           ></lustrous-text-area>
-          <lustrous-button
-            variant="accent"
-            size="s"
-            icon="send"
-            ?disabled=${!this.inputPrompt.trim() || this.loading}
-            @click=${this.handleSend}
-          >
-            Send
-          </lustrous-button>
+          ${this.loading
+            ? html`
+                <lustrous-button
+                  variant="outline"
+                  size="s"
+                  icon="stop"
+                  @click=${this.handleStop}
+                >
+                  Stop
+                </lustrous-button>
+              `
+            : html`
+                <lustrous-button
+                  variant="accent"
+                  size="s"
+                  icon="send"
+                  ?disabled=${!this.inputPrompt.trim()}
+                  @click=${this.handleSend}
+                >
+                  Send
+                </lustrous-button>
+              `}
         </div>
       </div>
     `;

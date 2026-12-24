@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+_Streaming multi-turn Lexicon Assistant powered by `google.golang.org/genai`, read-only local SQLite lexicon tools, safe Markdown rendering, and Wails v3 / `candir` MCP architecture contracts._
+
+### Added
+
+- **Google GenAI SDK & lazy `internal/assistant` provider:** adopt `google.golang.org/genai` (`v1.85.0`) behind an extensible `Provider` interface with lazy client initialization (zero startup goroutines or network sockets when offline) `[eldamo-app-6kt.1]`.
+- **Streaming multi-turn Lexicon Assistant:** add `StartAssistantTurn`, `CancelAssistantTurn`, and `ResetAssistantSession` Wails RPCs with live `"assistant_stream"` token deltas, bounded multi-turn session history, **Stop** button during generation, and **New Chat** session reset `[eldamo-app-6kt.2]`.
+- **Read-only local SQLite lexicon tools:** expose `local__search_fts`, `local__search_vector`, `local__get_entry`, `local__get_concordance`, and `local__get_attestations_by_source` to the assistant tool loop (5-round cap, 16 KiB output ceiling, automatic `page_id` citation deduplication, and live tool-activity pills in chat) `[eldamo-app-6kt.3]`.
+- **Safe Markdown rendering in chat:** add a zero-dependency Markdown-to-Lit renderer (`frontend/src/utils/markdown.ts`, strict-CSP & XSS safe) formatting headings, bold/italic, inline code, fenced blocks, and lists cleanly in `<eldamo-chat-bar>`.
+- **Architecture & contract docs:** publish `docs/SPIKE_WAILS_V3.md` (Wails `v3.2.0` GA evaluation for `v0.4.0`) and `docs/CANDIR_MCP_CONTRACT.md` (verified opt-in Streamable HTTP contract for `candir`) `[eldamo-app-44b]`, `[eldamo-app-6kt.4]`.
+
+### Changed
+
+- Align `github.com/wailsapp/wails/v2` in `go.mod` from `v2.17.1` to `v2.17.4` to match the CI release CLI.
+
+### Fixed
+
+- Preserve Gemini `thoughtSignature` across multi-round tool calls, hide internal `thought: true` reasoning text from streamed replies, and strip empty `{text: ""}` stream finish parts before replaying model turns.
+- Clean up offline fallback entry formatting to omit blank glosses and empty notes lines.
+
 ## [0.2.0] - 2026-12-24
 
 _Lustrous Lit design system migration (-8.3 MB embedded binary footprint), `gemini-helium` default model, local structured audit logging with Activity & Error Log drawer, grouped Right Rail attestations, and corrected semantic vector search scoring._
@@ -116,7 +137,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.3...v0.1.4

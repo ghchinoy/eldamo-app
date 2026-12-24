@@ -14,6 +14,10 @@ export function BrowseWords(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['BrowseWords'](arg1, arg2, arg3, arg4);
 }
 
+export function CancelAssistantTurn() {
+  return window['go']['app']['App']['CancelAssistantTurn']();
+}
+
 export function ClearNotificationHistory() {
   return window['go']['app']['App']['ClearNotificationHistory']();
 }
@@ -82,6 +86,10 @@ export function Quit() {
   return window['go']['app']['App']['Quit']();
 }
 
+export function ResetAssistantSession() {
+  return window['go']['app']['App']['ResetAssistantSession']();
+}
+
 export function SearchFTS(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['SearchFTS'](arg1, arg2, arg3, arg4);
 }
@@ -100,6 +108,10 @@ export function SetAPIKey(arg1) {
 
 export function SetGeminiModel(arg1) {
   return window['go']['app']['App']['SetGeminiModel'](arg1);
+}
+
+export function StartAssistantTurn(arg1) {
+  return window['go']['app']['App']['StartAssistantTurn'](arg1);
 }
 
 export function StartBuildLocalDB(arg1) {

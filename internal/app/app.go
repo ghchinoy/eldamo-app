@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"eldamo-app/internal/assistant"
 	"eldamo-app/internal/db"
 	"eldamo-app/internal/logging"
 
@@ -32,7 +33,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const AppVersion = "0.2.0"
+const AppVersion = "0.2.1"
 
 const (
 	maxExtractedDBBytes    = 2 << 30 // 2 GiB safety cap against zip bombs
@@ -44,13 +45,15 @@ const (
 var validGeminiModelRe = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
 type App struct {
-	ctx          context.Context
-	dbMu         sync.RWMutex
-	db           *db.Database
-	dbOpInFlight atomic.Bool
-	logBundle    *logging.LoggerBundle
-	historyMu    sync.Mutex
-	history      []NotificationEvent
+	ctx               context.Context
+	dbMu              sync.RWMutex
+	db                *db.Database
+	dbOpInFlight      atomic.Bool
+	logBundle         *logging.LoggerBundle
+	assistantProvider assistant.Provider
+	assistantSession  *assistant.Session
+	historyMu         sync.Mutex
+	history           []NotificationEvent
 }
 
 func (a *App) getDB() *db.Database {
@@ -280,9 +283,21 @@ func NewApp() *App {
 	logDir := filepath.Join(getConfigDir(), "logs")
 	level := logging.ParseLevel(os.Getenv("ELDAMO_LOG_LEVEL"))
 	bundle := logging.Setup(logDir, level, os.Stderr)
-	return &App{
-		logBundle: bundle,
+	a := &App{
+		logBundle:        bundle,
+		assistantSession: assistant.NewSession(),
 	}
+	a.assistantProvider = assistant.NewGeminiProvider(assistant.GeminiConfig{
+		APIKeyFunc: func() (string, error) {
+			key, err := a.GetAPIKey()
+			if err != nil || key == nil {
+				return "", err
+			}
+			return *key, nil
+		},
+		HTTPClient: &http.Client{Timeout: 45 * time.Second},
+	})
+	return a
 }
 
 func (a *App) Startup(ctx context.Context) {
@@ -311,6 +326,9 @@ func (a *App) Startup(ctx context.Context) {
 
 func (a *App) Shutdown(ctx context.Context) {
 	a.logger().Info("shutting down Eldamo Desktop", "category", "system")
+	if a.assistantSession != nil {
+		a.assistantSession.Cancel()
+	}
 	a.setDB(nil)
 	if a.logBundle != nil {
 		_ = a.logBundle.Close()
@@ -520,6 +538,29 @@ func truncateNotes(s string, maxChars int) string {
 	return string(runes[:maxChars]) + "..."
 }
 
+func formatFallbackEntries(entries []db.WordEntry, note string) string {
+	if len(entries) == 0 {
+		return "I couldn't find relevant entries in the Eldamo lexicon for your query. Try searching for a specific Elvish word or English gloss."
+	}
+	var sb strings.Builder
+	sb.WriteString("Here are the top matching lexicon entries from Eldamo for your query:\n\n")
+	for _, e := range entries {
+		gloss := strings.TrimSpace(e.Gloss)
+		if gloss != "" {
+			fmt.Fprintf(&sb, "- **%s** (%s) — *%s*\n", e.V, e.L, gloss)
+		} else {
+			fmt.Fprintf(&sb, "- **%s** (%s)\n", e.V, e.L)
+		}
+		if notes := strings.TrimSpace(e.NotesClean); notes != "" {
+			fmt.Fprintf(&sb, "  %s\n", truncateNotes(notes, 320))
+		}
+	}
+	if note != "" {
+		sb.WriteString("\n" + note)
+	}
+	return sb.String()
+}
+
 func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	database := a.getDB()
 	if database == nil {
@@ -539,18 +580,7 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	}
 
 	renderFallbackAnswer := func(note string) string {
-		if len(entries) == 0 {
-			return "I couldn't find relevant entries in the Eldamo lexicon for your query. Try searching for a specific Elvish word or English gloss."
-		}
-		var sb strings.Builder
-		sb.WriteString("Here are the top matching lexicon entries from Eldamo for your query:\n\n")
-		for _, e := range entries {
-			fmt.Fprintf(&sb, "• **%s** (%s) — *%s*\n  Notes: %s\n\n", e.V, e.L, e.Gloss, e.NotesClean)
-		}
-		if note != "" {
-			sb.WriteString("\n" + note)
-		}
-		return sb.String()
+		return formatFallbackEntries(entries, note)
 	}
 
 	apiKey, _ := a.GetAPIKey()
@@ -568,101 +598,50 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 		}
 	}
 
-	client := &http.Client{Timeout: 45 * time.Second}
 	var contextBuilder strings.Builder
 	contextBuilder.WriteString("Grounding entries from Eldamo Lexicon:\n")
 	for _, e := range entries {
 		fmt.Fprintf(&contextBuilder, "- Word: %s | Lang: %s | Gloss: %s | Notes: %s\n", e.V, e.L, e.Gloss, truncateNotes(e.NotesClean, maxAssistantNotesChars))
 	}
 
-	payload := map[string]any{
-		"contents": []map[string]any{
-			{
-				"role": "user",
-				"parts": []map[string]string{
-					{
-						"text": fmt.Sprintf(
-							"You are the Eldamo Elvish Lexicon Assistant, an expert in J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Adûnaic, Primitive Elvish, Westron, Khuzdul, etc.).\n\n%s\n\nUser Question: %s\n\nAnswer concisely, accurately, and politely based on Tolkien's linguistic materials. If a word, name, or concept is not attested in the Eldamo entries above or in Tolkien's published linguistic writings, state clearly that it is unattested rather than fabricating a form or gloss.",
-							contextBuilder.String(), prompt,
-						),
-					},
-				},
-			},
-		},
+	const systemInstruction = "You are the Eldamo Elvish Lexicon Assistant, an expert in J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Adûnaic, Primitive Elvish, Westron, Khuzdul, etc.). Answer concisely, accurately, and politely based on Tolkien's linguistic materials. If a word, name, or concept is not attested in the Eldamo entries provided or in Tolkien's published linguistic writings, state clearly that it is unattested rather than fabricating a form or gloss."
+
+	userContent := fmt.Sprintf("%s\nUser Question: %s", contextBuilder.String(), prompt)
+
+	provider := a.assistantProvider
+	if provider == nil {
+		provider = assistant.NewGeminiProvider(assistant.GeminiConfig{
+			APIKeyFunc: func() (string, error) { return *apiKey, nil },
+			HTTPClient: &http.Client{Timeout: 45 * time.Second},
+		})
 	}
 
-	bodyBytes, err := json.Marshal(payload)
-	if err != nil {
-		return &AssistantResponse{
-			Answer:    renderFallbackAnswer("*(AI response unavailable [failed to encode request] — showing lexicon search results instead)*"),
-			Citations: citations,
-		}, nil
+	baseCtx := a.ctx
+	if baseCtx == nil {
+		baseCtx = context.Background()
 	}
-	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", url.PathEscape(geminiModel))
-	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return &AssistantResponse{
-			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [%v] — showing lexicon search results instead)*", err)),
-			Citations: citations,
-		}, nil
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", *apiKey)
+	reqCtx, cancel := context.WithTimeout(baseCtx, 45*time.Second)
+	defer cancel()
 
 	aiStart := time.Now()
-	resp, err := client.Do(req)
+	turnResp, err := provider.Generate(reqCtx, assistant.TurnRequest{
+		Model:             geminiModel,
+		SystemInstruction: systemInstruction,
+		Messages: []assistant.Message{
+			{Role: assistant.RoleUser, Text: userContent},
+		},
+	})
 	if err != nil {
+		redactedErr := logging.RedactString(err.Error())
 		a.recordActivity("ai", "warning",
-			fmt.Sprintf("Lexicon Assistant request failed (%s): %v", geminiModel, err),
+			fmt.Sprintf("Lexicon Assistant request failed (%s, %dms): %s", geminiModel, time.Since(aiStart).Milliseconds(), redactedErr),
 			"model", geminiModel,
 			"duration_ms", time.Since(aiStart).Milliseconds(),
 		)
 		return &AssistantResponse{
-			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [%v] — showing lexicon search results instead)*", err)),
+			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [%s] — showing lexicon search results instead)*", redactedErr)),
 			Citations: citations,
 		}, nil
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		a.recordActivity("ai", "warning",
-			fmt.Sprintf("Lexicon Assistant HTTP %d from %s (%dms)", resp.StatusCode, geminiModel, time.Since(aiStart).Milliseconds()),
-			"model", geminiModel,
-			"status_code", resp.StatusCode,
-			"duration_ms", time.Since(aiStart).Milliseconds(),
-		)
-		return &AssistantResponse{
-			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [HTTP %d: %s] — showing lexicon search results instead)*", resp.StatusCode, strings.TrimSpace(string(respBody)))),
-			Citations: citations,
-		}, nil
-	}
-
-	var geminiResp struct {
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					Text string `json:"text"`
-				} `json:"parts"`
-			} `json:"content"`
-		} `json:"candidates"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&geminiResp); err != nil || len(geminiResp.Candidates) == 0 {
-		a.recordActivity("ai", "warning",
-			fmt.Sprintf("Lexicon Assistant returned unparseable response (%s)", geminiModel),
-			"model", geminiModel,
-			"duration_ms", time.Since(aiStart).Milliseconds(),
-		)
-		return &AssistantResponse{
-			Answer:    renderFallbackAnswer("*(AI response unavailable [failed to parse model output] — showing lexicon search results instead)*"),
-			Citations: citations,
-		}, nil
-	}
-
-	var ansBuilder strings.Builder
-	for _, part := range geminiResp.Candidates[0].Content.Parts {
-		ansBuilder.WriteString(part.Text)
 	}
 
 	a.recordActivity("ai", "info",
@@ -673,9 +652,164 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	)
 
 	return &AssistantResponse{
-		Answer:    ansBuilder.String(),
+		Answer:    turnResp.Text,
 		Citations: citations,
 	}, nil
+}
+
+const assistantSystemInstruction = "You are the Eldamo Elvish Lexicon Assistant, an expert in J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Adûnaic, Primitive Elvish, Westron, Khuzdul, etc.). You have read-only local__* tools to inspect the offline Eldamo SQLite lexicon (FTS search, semantic search, full entry details, root concordance, and source attestations). Use these tools whenever helpful to verify word forms, roots, cognates, and manuscript citations. Answer concisely, accurately, and politely based on Tolkien's linguistic materials. If a word, name, or concept is not attested in the Eldamo lexicon or in Tolkien's published linguistic writings, state clearly that it is unattested rather than fabricating a form or gloss."
+
+func (a *App) emitAssistantStream(ev assistant.StreamEvent) {
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "assistant_stream", ev)
+	}
+}
+
+// CancelAssistantTurn cancels any currently streaming assistant turn.
+func (a *App) CancelAssistantTurn() {
+	if a.assistantSession != nil {
+		a.assistantSession.Cancel()
+	}
+}
+
+// ResetAssistantSession clears multi-turn conversation history and cancels any active turn.
+func (a *App) ResetAssistantSession() {
+	if a.assistantSession != nil {
+		a.assistantSession.Reset()
+	}
+	a.logger().Info("reset lexicon assistant session", "category", "ai")
+}
+
+// StartAssistantTurn starts an asynchronous streaming multi-turn assistant query
+// with read-only local__* SQLite lexicon tools, emitting progress on "assistant_stream".
+func (a *App) StartAssistantTurn(prompt string) (string, error) {
+	database := a.getDB()
+	if database == nil {
+		return "", fmt.Errorf("database not loaded")
+	}
+	trimmedPrompt := strings.TrimSpace(prompt)
+	if trimmedPrompt == "" {
+		return "", fmt.Errorf("prompt cannot be empty")
+	}
+	if a.assistantSession == nil {
+		a.assistantSession = assistant.NewSession()
+	}
+
+	turnID := fmt.Sprintf("turn-%d", time.Now().UnixNano())
+
+	go func() {
+		var entries []db.WordEntry
+		searchResults, err := a.SearchVectorQuery(trimmedPrompt, ptr(5))
+		if err != nil || len(searchResults) == 0 {
+			searchResults, _ = database.SearchFTS(trimmedPrompt, nil, nil, 5)
+		}
+		for _, sr := range searchResults {
+			entries = append(entries, sr.Entry)
+		}
+
+		renderFallback := func(note string) string {
+			return formatFallbackEntries(entries, note)
+		}
+
+		apiKey, _ := a.GetAPIKey()
+		if apiKey == nil || *apiKey == "" {
+			a.emitAssistantStream(assistant.StreamEvent{
+				TurnID:    turnID,
+				Type:      assistant.EventDone,
+				Text:      renderFallback("*(Add a Gemini API Key in Settings for AI-generated responses)*"),
+				Citations: entries,
+			})
+			return
+		}
+
+		geminiModel := DefaultGeminiModel
+		if configuredModel, _ := a.GetGeminiModel(); configuredModel != nil && *configuredModel != "" {
+			if err := validateGeminiModel(*configuredModel); err == nil {
+				geminiModel = *configuredModel
+			}
+		}
+
+		var contextBuilder strings.Builder
+		if len(entries) > 0 {
+			contextBuilder.WriteString("Initial grounding entries from Eldamo Lexicon:\n")
+			for _, e := range entries {
+				fmt.Fprintf(&contextBuilder, "- [page_id=%d] Word: %s | Lang: %s | Gloss: %s | Notes: %s\n",
+					e.PageID, e.V, e.L, e.Gloss, truncateNotes(e.NotesClean, maxAssistantNotesChars))
+			}
+			contextBuilder.WriteString("\n")
+		}
+		contextBuilder.WriteString("User Question: ")
+		contextBuilder.WriteString(trimmedPrompt)
+
+		registry := assistant.NewToolRegistry()
+		assistant.RegisterLocalLexiconTools(registry, database, func(query string, limit int) ([]db.SearchResult, error) {
+			return a.SearchVectorQuery(query, ptr(limit))
+		})
+
+		provider := a.assistantProvider
+		if provider == nil {
+			provider = assistant.NewGeminiProvider(assistant.GeminiConfig{
+				APIKeyFunc: func() (string, error) { return *apiKey, nil },
+				HTTPClient: &http.Client{Timeout: 60 * time.Second},
+			})
+		}
+
+		baseCtx := a.ctx
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+		reqCtx, cancel := context.WithTimeout(baseCtx, 60*time.Second)
+		defer cancel()
+
+		aiStart := time.Now()
+		_, cits, toolsUsed, runErr := a.assistantSession.RunTurn(
+			reqCtx,
+			turnID,
+			provider,
+			geminiModel,
+			assistantSystemInstruction,
+			contextBuilder.String(),
+			entries,
+			registry,
+			func(ev assistant.StreamEvent) {
+				a.emitAssistantStream(ev)
+			},
+		)
+		if runErr != nil {
+			if runErr == context.Canceled || reqCtx.Err() == context.Canceled {
+				a.recordActivity("ai", "info",
+					fmt.Sprintf("Lexicon Assistant turn cancelled (%s, %dms)", geminiModel, time.Since(aiStart).Milliseconds()),
+					"model", geminiModel,
+					"duration_ms", time.Since(aiStart).Milliseconds(),
+				)
+				return
+			}
+			redactedErr := logging.RedactString(runErr.Error())
+			a.recordActivity("ai", "warning",
+				fmt.Sprintf("Lexicon Assistant streaming failed (%s, %dms): %s", geminiModel, time.Since(aiStart).Milliseconds(), redactedErr),
+				"model", geminiModel,
+				"duration_ms", time.Since(aiStart).Milliseconds(),
+			)
+			a.emitAssistantStream(assistant.StreamEvent{
+				TurnID:    turnID,
+				Type:      assistant.EventDone,
+				Text:      renderFallback(fmt.Sprintf("*(AI response unavailable [%s] — showing lexicon search results instead)*", redactedErr)),
+				Citations: cits,
+				ToolsUsed: toolsUsed,
+			})
+			return
+		}
+
+		a.recordActivity("ai", "info",
+			fmt.Sprintf("Lexicon Assistant streamed via %s (%d tools, %d citations, %dms)", geminiModel, len(toolsUsed), len(cits), time.Since(aiStart).Milliseconds()),
+			"model", geminiModel,
+			"tools", len(toolsUsed),
+			"citations", len(cits),
+			"duration_ms", time.Since(aiStart).Milliseconds(),
+		)
+	}()
+
+	return turnID, nil
 }
 
 func generateSingleEmbedding(client *http.Client, apiKey string, text string) ([]float32, error) {
