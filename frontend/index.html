@@ -1,23 +1,17 @@
 <!DOCTYPE html>
-<html lang="en" class="sl-theme-dark">
+<html lang="en" data-theme="system" class="lustrous-root">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Eldamo — Elvish Lexicon & Vector Search</title>
+    <title>Eldamo — Elvish Lexicon &amp; Semantic Search</title>
     <script>
-      (function() {
+      (function () {
         try {
-          var pref = localStorage.getItem("eldamo_theme_pref") || "auto";
-          var theme = "dark";
-          if (pref === "light") theme = "light";
-          else if (pref === "dark") theme = "dark";
-          else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) theme = "light";
-          document.documentElement.setAttribute("data-theme", theme);
-          if (theme === "light") {
-            document.documentElement.classList.remove("sl-theme-dark");
-            document.documentElement.classList.add("sl-theme-light");
-          }
-        } catch(e) {}
+          var pref = localStorage.getItem("eldamo_theme_pref") || "system";
+          if (pref === "auto") pref = "system";
+          if (pref !== "light" && pref !== "dark" && pref !== "system") pref = "system";
+          document.documentElement.setAttribute("data-theme", pref);
+        } catch (e) {}
       })();
     </script>
     <link rel="stylesheet" href="/src/styles/theme.css" />

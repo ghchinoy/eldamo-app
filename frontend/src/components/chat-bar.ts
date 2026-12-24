@@ -1,5 +1,12 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-badge";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-scrollable-box";
+import "@ghchinoy/lustrous-lit/components/lustrous-spinner";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
+import "@ghchinoy/lustrous-lit/components/lustrous-text-area";
 import { invokeApi } from "../api";
 import { WordEntry } from "./result-card";
 
@@ -27,78 +34,71 @@ export class EldamoChatBar extends LitElement {
 
   static styles = css`
     :host {
-      display: block;
-      margin-top: 1rem;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
     }
 
     .chat-container {
       display: flex;
       flex-direction: column;
-      height: calc(100vh - 160px);
-      background-color: var(--eldamo-surface);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 12px;
+      flex: 1;
+      min-height: 0;
+      background-color: var(--lustrous-color-surface);
+      border: 1px solid var(--lustrous-color-outline-variant);
+      border-radius: var(--lustrous-radius-m);
       overflow: hidden;
     }
 
     .chat-header {
-      padding: 0.85rem 1.25rem;
-      border-bottom: 1px solid var(--eldamo-surface-border);
-      background-color: var(--eldamo-bg);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    .key-banner {
-      padding: 0.65rem 1.25rem;
-      background-color: var(--md-sys-color-surface-container-low, rgba(0, 0, 0, 0.15));
-      border-bottom: 1px solid var(--eldamo-surface-border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      font-size: 0.83rem;
-      color: var(--eldamo-text-secondary);
+      padding-block: var(--lustrous-space-m);
+      padding-inline: var(--lustrous-space-xl);
+      border-bottom: 1px solid var(--lustrous-color-outline-variant);
+      background-color: var(--lustrous-color-surface-container-low);
     }
 
     .chat-title {
-      font-family: var(--eldamo-font-serif);
-      font-size: 1.15rem;
-      font-weight: 700;
       color: var(--eldamo-gold-bright);
-      margin: 0;
+    }
+
+    .key-banner {
+      padding-block: var(--lustrous-space-s);
+      padding-inline: var(--lustrous-space-xl);
+      background-color: var(--lustrous-color-surface-container);
+      border-bottom: 1px solid var(--lustrous-color-outline-variant);
+    }
+
+    .messages-scroll {
+      flex: 1;
+      min-height: 0;
     }
 
     .message-list {
-      flex: 1;
-      overflow-y: auto;
-      padding: 1.25rem;
+      padding: var(--lustrous-space-xl);
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
+      gap: var(--lustrous-space-xl);
     }
 
     .bubble-user {
       align-self: flex-end;
       max-width: 80%;
-      background-color: var(--md-sys-color-primary-container, #2e4578);
-      color: var(--md-sys-color-on-primary-container, #d9e2ff);
-      padding: 0.75rem 1rem;
-      border-radius: 14px 14px 4px 14px;
-      font-size: 0.92rem;
-      line-height: 1.5;
+      background-color: var(--lustrous-color-user-bubble);
+      color: var(--lustrous-color-on-primary-container);
+      padding-block: var(--lustrous-space-m);
+      padding-inline: var(--lustrous-space-l);
+      border-radius: var(--lustrous-radius-l) var(--lustrous-radius-l) var(--lustrous-radius-xs) var(--lustrous-radius-l);
+    }
+
+    .user-text {
       white-space: pre-wrap;
+    }
+
+    .user-time {
+      text-align: end;
+      opacity: 0.75;
+      margin-top: var(--lustrous-space-xs);
     }
 
     .bubble-assistant {
@@ -106,74 +106,21 @@ export class EldamoChatBar extends LitElement {
       max-width: 90%;
       display: flex;
       flex-direction: column;
-      gap: 0.35rem;
-    }
-
-    .who-label {
-      font-size: 0.7rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--eldamo-text-secondary);
+      gap: var(--lustrous-space-xs);
     }
 
     .assistant-text {
-      font-size: 0.95rem;
-      color: var(--eldamo-text-primary);
-      line-height: 1.6;
       white-space: pre-wrap;
     }
 
-    .citations-row {
-      display: flex;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-      margin-top: 0.5rem;
-      align-items: center;
-    }
-
-    .citation-label {
-      font-size: 0.75rem;
-      color: var(--eldamo-text-secondary);
-    }
-
-    .citation-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.3rem;
-      padding: 0.2rem 0.6rem;
-      border-radius: 12px;
-      background-color: var(--md-sys-color-surface-container-high, rgba(255, 255, 255, 0.08));
-      border: 1px solid var(--eldamo-surface-border);
-      font-family: inherit;
-      font-size: 0.8rem;
-      color: var(--eldamo-gold-bright);
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-    }
-
-    .citation-chip:focus-visible {
-      outline: 2px solid var(--eldamo-gold-bright);
-      outline-offset: 2px;
-    }
-
-    .citation-chip:hover {
-      background-color: var(--md-sys-color-primary-container, rgba(176, 198, 255, 0.2));
-    }
-
-    .time-stamp {
-      font-size: 0.7rem;
-      color: var(--eldamo-text-secondary);
-      margin-top: 0.2rem;
-    }
-
     .composer-area {
-      padding: 0.85rem 1rem;
-      border-top: 1px solid var(--eldamo-surface-border);
-      background-color: var(--eldamo-bg);
+      padding-block: var(--lustrous-space-m);
+      padding-inline: var(--lustrous-space-l);
+      border-top: 1px solid var(--lustrous-color-outline-variant);
+      background-color: var(--lustrous-color-surface-container-low);
       display: flex;
-      gap: 0.75rem;
-      align-items: center;
+      gap: var(--lustrous-space-m);
+      align-items: flex-end;
     }
 
     .composer-input {
@@ -209,7 +156,7 @@ export class EldamoChatBar extends LitElement {
         id: `assistant-${Date.now()}`,
         sender: "assistant",
         text: res.answer || "No response received.",
-        citations: res.citations || [],
+        citations: Array.isArray(res.citations) ? res.citations : [],
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       this.messages = [...this.messages, assistantMsg];
@@ -230,15 +177,11 @@ export class EldamoChatBar extends LitElement {
 
   private scrollToBottom() {
     setTimeout(() => {
-      const list = this.shadowRoot?.querySelector(".message-list");
-      if (list) {
-        list.scrollTop = list.scrollHeight;
+      const scroller = this.shadowRoot?.querySelector("lustrous-scrollable-box");
+      if (scroller) {
+        scroller.scrollTop = scroller.scrollHeight;
       }
     }, 50);
-  }
-
-  private handleOpenAISettings() {
-    this.dispatchEvent(new CustomEvent("open-ai-settings", { bubbles: true, composed: true }));
   }
 
   private handleSelectCitation(pageID: number) {
@@ -255,94 +198,100 @@ export class EldamoChatBar extends LitElement {
     return html`
       <div class="chat-container">
         <div class="chat-header">
-          <h2 class="chat-title">Eldamo Lexicon Assistant</h2>
-          <div class="header-actions">
-            <sl-badge variant=${this.hasApiKey ? "success" : "neutral"}>
-              ${this.hasApiKey ? "Lexicon Grounded AI · Key Active" : "Offline Lexicon Fallback · No Key"}
-            </sl-badge>
-            <sl-button size="small" variant="default" @click=${this.handleOpenAISettings}>
-              <sl-icon name="key" slot="prefix"></sl-icon>
-              ${this.hasApiKey ? "API Key Settings" : "Add Gemini API Key"}
-            </sl-button>
-          </div>
+          <lustrous-flex align="center" justify="space-between" gap="m" wrap="wrap">
+            <lustrous-text class="chat-title" variant="headline-small" heading="2">
+              Eldamo Lexicon Assistant
+            </lustrous-text>
+            <lustrous-badge tone=${this.hasApiKey ? "positive" : "default"}>
+              ${this.hasApiKey ? "Lexicon Grounded AI" : "Offline Lexicon Fallback"}
+            </lustrous-badge>
+          </lustrous-flex>
         </div>
 
         ${!this.hasApiKey
           ? html`
               <div class="key-banner">
-                <span>
-                  Optional online AI feature: add your own Gemini API key in Settings for conversational answers, or ask questions now for grounded offline lexicon matches.
-                </span>
+                <lustrous-text variant="caption" muted>
+                  Optional online AI feature: add your Gemini API key in Settings for conversational answers, or ask questions now for grounded offline lexicon matches.
+                </lustrous-text>
               </div>
             `
           : ""}
 
-        <div class="message-list" role="log" aria-live="polite" aria-label="Assistant conversation">
-          ${this.messages.map(
-            (m) => html`
-              ${m.sender === "user"
+        <lustrous-scrollable-box class="messages-scroll" label="Assistant conversation">
+          <div class="message-list" role="log" aria-live="polite">
+            ${this.messages.map((m) =>
+              m.sender === "user"
                 ? html`
                     <div class="bubble-user">
-                      ${m.text}
-                      <div class="time-stamp" style="text-align: right; color: rgba(255,255,255,0.7);">${m.timestamp}</div>
+                      <lustrous-text class="user-text" variant="body-medium" block>${m.text}</lustrous-text>
+                      <div class="user-time">
+                        <lustrous-text variant="caption">${m.timestamp}</lustrous-text>
+                      </div>
                     </div>
                   `
                 : html`
                     <div class="bubble-assistant">
-                      <div class="who-label">Assistant</div>
-                      <div class="assistant-text">${m.text}</div>
+                      <lustrous-text variant="overline" muted>Assistant</lustrous-text>
+                      <lustrous-text class="assistant-text" variant="body-medium" block>${m.text}</lustrous-text>
 
                       ${m.citations && m.citations.length > 0
                         ? html`
-                            <div class="citations-row">
-                              <span class="citation-label">Referenced Lexicon Entries:</span>
+                            <lustrous-flex align="center" gap="xs" wrap="wrap" margin-top="s">
+                              <lustrous-text variant="caption" muted>Referenced Lexicon Entries:</lustrous-text>
                               ${m.citations.map(
                                 (c) => html`
-                                  <button
-                                    type="button"
-                                    class="citation-chip"
+                                  <lustrous-button
+                                    size="xs"
+                                    variant="tonal"
+                                    shape="pill"
+                                    icon="book"
                                     @click=${() => this.handleSelectCitation(c.page_id)}
                                   >
-                                    <sl-icon name="book" aria-hidden="true"></sl-icon> ${c.v} (${c.l})
-                                  </button>
+                                    ${c.v} (${c.l})
+                                  </lustrous-button>
                                 `
                               )}
-                            </div>
+                            </lustrous-flex>
                           `
                         : ""}
-                      <div class="time-stamp">${m.timestamp}</div>
+                      <lustrous-text variant="caption" muted>${m.timestamp}</lustrous-text>
                     </div>
-                  `}
-            `
-          )}
-          ${this.loading
-            ? html`
-                <div class="bubble-assistant">
-                  <div class="who-label">Assistant</div>
-                  <sl-spinner style="font-size: 1.5rem;"></sl-spinner>
-                </div>
-              `
-            : ""}
-        </div>
+                  `
+            )}
+
+            ${this.loading
+              ? html`
+                  <div class="bubble-assistant">
+                    <lustrous-text variant="overline" muted>Assistant</lustrous-text>
+                    <lustrous-spinner size="s" label="Generating response"></lustrous-spinner>
+                  </div>
+                `
+              : ""}
+          </div>
+        </lustrous-scrollable-box>
 
         <div class="composer-area">
-          <sl-textarea
+          <lustrous-text-area
             class="composer-input"
             aria-label="Ask the Eldamo Lexicon Assistant"
             placeholder="Ask a question about Elvish words, grammar, roots, or etymologies..."
-            .value=${this.inputPrompt}
-            @sl-input=${(e: Event) => (this.inputPrompt = (e.target as HTMLInputElement).value)}
-            @keydown=${this.handleKeyDown}
             rows="1"
-            resize="none"
-          ></sl-textarea>
-          <sl-button
-            variant="primary"
+            max-rows="5"
+            auto-grow
+            .value=${this.inputPrompt}
+            @input=${(e: Event) => (this.inputPrompt = (e.target as HTMLTextAreaElement).value)}
+            @keydown=${this.handleKeyDown}
+          ></lustrous-text-area>
+          <lustrous-button
+            variant="accent"
+            size="s"
+            icon="send"
             ?disabled=${!this.inputPrompt.trim() || this.loading}
             @click=${this.handleSend}
           >
-            <sl-icon name="send" slot="prefix"></sl-icon> Send
-          </sl-button>
+            Send
+          </lustrous-button>
         </div>
       </div>
     `;

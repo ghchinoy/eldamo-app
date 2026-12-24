@@ -1,5 +1,12 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-badge";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-checkbox";
+import "@ghchinoy/lustrous-lit/components/lustrous-dialog";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-grid";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
 
 @customElement("eldamo-welcome-modal")
 export class WelcomeModal extends LitElement {
@@ -15,163 +22,47 @@ export class WelcomeModal extends LitElement {
       display: block;
     }
 
-    sl-dialog::part(panel) {
-      background-color: var(--eldamo-surface);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 14px;
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
-      color: var(--eldamo-text-primary);
-    }
-
-    sl-dialog::part(header) {
-      border-bottom: 1px solid var(--eldamo-surface-border);
-    }
-
-    sl-dialog::part(title) {
-      color: var(--eldamo-gold-bright);
-      font-family: var(--eldamo-font-serif);
-      font-weight: 700;
-      font-size: 1.3rem;
-    }
-
-    sl-dialog::part(footer) {
-      border-top: 1px solid var(--eldamo-surface-border);
-    }
-
-    .welcome-container {
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
-
-    .header-banner {
-      display: flex;
-      align-items: center;
-      gap: 1.25rem;
-      padding-bottom: 0.75rem;
-      border-bottom: 1px solid var(--eldamo-surface-border);
-    }
-
     .logo-badge {
-      width: 60px;
-      height: 60px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, var(--eldamo-primary), var(--eldamo-accent));
+      width: 52px;
+      height: 52px;
+      border-radius: var(--lustrous-radius-m);
+      background-color: var(--lustrous-color-primary);
+      color: var(--lustrous-color-on-primary);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: white;
       font-weight: 800;
-      font-size: 2rem;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-    }
-
-    .title {
-      font-family: var(--eldamo-font-serif);
-      font-size: 1.6rem;
-      color: var(--eldamo-gold-bright);
-      margin: 0;
-    }
-
-    .subtitle {
-      font-size: 0.9rem;
-      color: var(--eldamo-text-secondary);
-      margin-top: 0.2rem;
-    }
-
-    .description {
-      font-size: 0.95rem;
-      color: var(--eldamo-text-primary);
-      line-height: 1.55;
-    }
-
-    .status-card {
-      background-color: var(--eldamo-bg);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 10px;
-      padding: 1.1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-    }
-
-    .status-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      color: var(--eldamo-text-primary);
-      font-weight: 500;
-    }
-
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.35rem 0.85rem;
-      border-radius: 20px;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-
-    .status-badge.ready {
-      background-color: rgba(34, 197, 94, 0.15);
-      color: #4ade80;
-      border: 1px solid rgba(34, 197, 94, 0.35);
-    }
-
-    .status-badge.missing {
-      background-color: rgba(239, 68, 68, 0.15);
-      color: #f87171;
-      border: 1px solid rgba(239, 68, 68, 0.35);
-    }
-
-    .action-banner {
-      display: flex;
-      flex-direction: column;
-      gap: 0.65rem;
-      background-color: var(--md-sys-color-surface-container-high, rgba(255, 255, 255, 0.05));
-      border-radius: 8px;
-      padding: 0.85rem 1.1rem;
-      border-left: 4px solid var(--eldamo-primary);
-      color: var(--eldamo-text-primary);
-    }
-
-    .action-banner span {
-      color: var(--eldamo-text-primary) !important;
-    }
-
-    .tier-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.75rem;
+      font-size: 1.75rem;
+      flex-shrink: 0;
     }
 
     .tier-card {
-      background-color: var(--eldamo-bg);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 8px;
-      padding: 0.8rem 0.9rem;
-      font-size: 0.84rem;
-      line-height: 1.45;
-      color: var(--eldamo-text-secondary);
-    }
-
-    .tier-card strong {
-      display: block;
-      color: var(--eldamo-gold-bright);
-      margin-bottom: 0.25rem;
-      font-size: 0.88rem;
-    }
-
-    .action-row {
+      background-color: var(--lustrous-color-surface-container-low);
+      border: 1px solid var(--lustrous-color-outline-variant);
+      border-radius: var(--lustrous-radius-s);
+      padding: var(--lustrous-space-m);
       display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: var(--lustrous-space-xs);
     }
 
-    .opt-out {
-      margin-top: 0.5rem;
-      font-size: 0.85rem;
+    .tier-title {
+      color: var(--eldamo-gold-bright);
+    }
+
+    .status-card {
+      background-color: var(--lustrous-color-surface-container-low);
+      border: 1px solid var(--lustrous-color-outline-variant);
+      border-radius: var(--lustrous-radius-s);
+      padding: var(--lustrous-space-l);
+      display: flex;
+      flex-direction: column;
+      gap: var(--lustrous-space-m);
+    }
+
+    .code-inline {
+      font-family: var(--lustrous-font-code);
+      font-size: 0.75rem;
     }
   `;
 
@@ -184,9 +75,8 @@ export class WelcomeModal extends LitElement {
     }
   }
 
-  private handleOptOutChange(e: Event) {
-    const target = e.target as HTMLInputElement;
-    this.dontShowAgain = target.checked;
+  private handleOptOutChange(e: CustomEvent<{ checked: boolean }>) {
+    this.dontShowAgain = e.detail.checked;
     try {
       if (this.dontShowAgain) {
         localStorage.setItem("eldamo_hide_welcome", "true");
@@ -208,6 +98,11 @@ export class WelcomeModal extends LitElement {
     this.dispatchEvent(new CustomEvent("open-ai-settings", { bubbles: true, composed: true }));
   }
 
+  private handleCloseRequest(e: Event) {
+    if (e.target !== e.currentTarget) return;
+    this.handleClose();
+  }
+
   private handleClose() {
     this.open = false;
     this.dispatchEvent(new CustomEvent("modal-closed", { bubbles: true, composed: true }));
@@ -215,91 +110,97 @@ export class WelcomeModal extends LitElement {
 
   render() {
     return html`
-      <sl-dialog label="Welcome to Eldamo" .open=${this.open} @sl-after-hide=${this.handleClose}>
-        <div class="welcome-container">
-          <div class="header-banner">
-            <div class="logo-badge">E</div>
-            <div>
-              <h2 class="title">Eldamo Lexicon</h2>
-              <div class="subtitle">Offline Tolkien Elvish Dictionary &amp; Optional AI Tools</div>
-            </div>
-          </div>
+      <lustrous-dialog
+        modal
+        dismissible
+        size="l"
+        heading="Welcome to Eldamo"
+        .open=${this.open}
+        primary-action="Get Started"
+        @lustrous-action=${this.handleClose}
+        @lustrous-close-request=${this.handleCloseRequest}
+      >
+        <lustrous-flex direction="column" gap="l">
+          <lustrous-flex align="center" gap="l">
+            <div class="logo-badge" aria-hidden="true">E</div>
+            <lustrous-flex direction="column" gap="xs">
+              <lustrous-text class="tier-title" variant="headline-small">Eldamo Lexicon</lustrous-text>
+              <lustrous-text variant="body-small" muted>
+                Offline Tolkien Elvish Dictionary &amp; Optional AI Tools
+              </lustrous-text>
+            </lustrous-flex>
+          </lustrous-flex>
 
-          <div class="description">
+          <lustrous-text variant="body-small" block>
             Eldamo is a desktop lexicon for J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Primitive Elvish, Adûnaic, and 44 other varieties). Core dictionary tools run 100% offline with zero AI or accounts required.
-          </div>
+          </lustrous-text>
 
-          <div class="tier-grid">
+          <lustrous-grid columns="2" mobile-columns="1" gap="m">
             <div class="tier-card">
-              <strong>100% Offline Core (Non-AI)</strong>
-              Keyword search (FTS5), A–Z browse, domains, source concordance, Tengwar script, and etymology rail. Compact ~15 MB database.
+              <lustrous-text class="tier-title" variant="body-small-emphasized">
+                100% Offline Core (Non-AI)
+              </lustrous-text>
+              <lustrous-text variant="caption" muted>
+                Keyword search (FTS5), A–Z browse, domains, source concordance, Tengwar script, and etymology rail. Compact ~15 MB database.
+              </lustrous-text>
             </div>
             <div class="tier-card">
-              <strong>Optional Online AI</strong>
-              Semantic concept search &amp; Lexicon Grounded AI Assistant. Opt-in via the ~114 MB vector DB and your own Gemini API key.
+              <lustrous-text class="tier-title" variant="body-small-emphasized">
+                Optional Online AI
+              </lustrous-text>
+              <lustrous-text variant="caption" muted>
+                Semantic concept search &amp; Lexicon Grounded AI Assistant. Opt-in via the ~114 MB vector DB and your own Gemini API key.
+              </lustrous-text>
             </div>
-          </div>
+          </lustrous-grid>
 
           <div class="status-card">
-            <div class="status-row">
-              <span style="font-size: 0.9rem; font-weight: 600;">Database Status:</span>
+            <lustrous-flex align="center" justify="space-between" gap="m" wrap="wrap">
+              <lustrous-text variant="body-small-emphasized">Database Status:</lustrous-text>
               ${this.dbExists
                 ? html`
-                    <span class="status-badge ready">
-                      <sl-icon name="check-circle-fill"></sl-icon>
+                    <lustrous-badge tone="positive" icon="checkCircle">
                       Ready (${this.wordCount.toLocaleString()} entries)
-                    </span>
+                    </lustrous-badge>
                   `
                 : html`
-                    <span class="status-badge missing">
-                      <sl-icon name="exclamation-triangle-fill"></sl-icon>
+                    <lustrous-badge tone="error" icon="warning">
                       Database Not Installed
-                    </span>
+                    </lustrous-badge>
                   `}
-            </div>
+            </lustrous-flex>
 
             ${!this.dbExists
               ? html`
-                  <div class="action-banner">
-                    <span style="font-size: 0.85rem; color: var(--eldamo-text-secondary);">
-                      Choose the compact Offline/Non-AI database (~15 MB) or the Full AI-Ready Vector database (~114 MB) in Settings, or build locally from XML.
-                    </span>
-                    <div class="action-row">
-                      <sl-button variant="primary" size="small" @click=${this.handleOpenDownloader}>
-                        <sl-icon name="cloud-download" slot="prefix"></sl-icon>
-                        Choose &amp; Install Database
-                      </sl-button>
-                      <sl-button variant="default" size="small" @click=${this.handleOpenAISettings}>
-                        <sl-icon name="key" slot="prefix"></sl-icon>
-                        Configure Optional AI / API Key
-                      </sl-button>
-                    </div>
-                  </div>
+                  <lustrous-text variant="caption" muted block>
+                    Choose the compact Offline/Non-AI database (~15 MB) or the Full AI-Ready Vector database (~114 MB) in Settings, or build locally from XML.
+                  </lustrous-text>
+                  <lustrous-flex gap="s" wrap="wrap">
+                    <lustrous-button variant="accent" size="s" icon="download" @click=${this.handleOpenDownloader}>
+                      Choose &amp; Install Database
+                    </lustrous-button>
+                    <lustrous-button variant="outline" size="s" icon="lock" @click=${this.handleOpenAISettings}>
+                      Configure Optional AI / API Key
+                    </lustrous-button>
+                  </lustrous-flex>
                 `
               : html`
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
-                    <span style="font-size: 0.85rem; color: var(--eldamo-text-secondary);">
-                      Database active at <code>${this.dbPath || "dist/eldamo.db"}</code>.
-                    </span>
-                    <sl-button variant="default" size="small" @click=${this.handleOpenAISettings}>
-                      <sl-icon name="key" slot="prefix"></sl-icon>
+                  <lustrous-flex align="center" justify="space-between" gap="m" wrap="wrap">
+                    <lustrous-text variant="caption" muted>
+                      Database active at <code class="code-inline">${this.dbPath || "dist/eldamo.db"}</code>.
+                    </lustrous-text>
+                    <lustrous-button variant="outline" size="xs" icon="lock" @click=${this.handleOpenAISettings}>
                       AI &amp; API Key Settings
-                    </sl-button>
-                  </div>
+                    </lustrous-button>
+                  </lustrous-flex>
                 `}
           </div>
 
-          <div class="opt-out">
-            <sl-checkbox .checked=${this.dontShowAgain} @sl-change=${this.handleOptOutChange}>
-              Don't show this welcome screen on startup
-            </sl-checkbox>
-          </div>
-        </div>
-
-        <sl-button slot="footer" variant="primary" @click=${this.handleClose}>
-          Get Started
-        </sl-button>
-      </sl-dialog>
+          <lustrous-checkbox .checked=${this.dontShowAgain} @lustrous-change=${this.handleOptOutChange}>
+            Don't show this welcome screen on startup
+          </lustrous-checkbox>
+        </lustrous-flex>
+      </lustrous-dialog>
     `;
   }
 }

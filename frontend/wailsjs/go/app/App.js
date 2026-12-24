@@ -14,6 +14,14 @@ export function BrowseWords(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['BrowseWords'](arg1, arg2, arg3, arg4);
 }
 
+export function ClearNotificationHistory() {
+  return window['go']['app']['App']['ClearNotificationHistory']();
+}
+
+export function ExportDiagnostics() {
+  return window['go']['app']['App']['ExportDiagnostics']();
+}
+
 export function GetAPIKey() {
   return window['go']['app']['App']['GetAPIKey']();
 }
@@ -50,6 +58,10 @@ export function GetLanguages() {
   return window['go']['app']['App']['GetLanguages']();
 }
 
+export function GetNotificationHistory() {
+  return window['go']['app']['App']['GetNotificationHistory']();
+}
+
 export function GetSourcesList() {
   return window['go']['app']['App']['GetSourcesList']();
 }
@@ -60,6 +72,10 @@ export function NotifyOpenAbout() {
 
 export function NotifyOpenConfig() {
   return window['go']['app']['App']['NotifyOpenConfig']();
+}
+
+export function NotifyOpenNotifications() {
+  return window['go']['app']['App']['NotifyOpenNotifications']();
 }
 
 export function Quit() {
@@ -92,4 +108,8 @@ export function StartBuildLocalDB(arg1) {
 
 export function StartDownloadDB(arg1) {
   return window['go']['app']['App']['StartDownloadDB'](arg1);
+}
+
+export function WailsLogger() {
+  return window['go']['app']['App']['WailsLogger']();
 }

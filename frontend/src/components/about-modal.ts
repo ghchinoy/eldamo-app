@@ -1,5 +1,11 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-badge";
+import "@ghchinoy/lustrous-lit/components/lustrous-dialog";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-grid";
+import "@ghchinoy/lustrous-lit/components/lustrous-link";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import { invokeApi, DBInfo } from "../api";
 
 @customElement("eldamo-about-modal")
@@ -14,7 +20,7 @@ export class AboutModal extends LitElement {
       this.version = await invokeApi<string>("get_app_version");
       this.dbInfo = await invokeApi<DBInfo>("get_db_info");
     } catch {
-      this.version = "0.1.5";
+      this.version = "0.2.0";
     }
   }
 
@@ -23,111 +29,51 @@ export class AboutModal extends LitElement {
       display: block;
     }
 
-    sl-dialog::part(panel) {
-      background-color: var(--eldamo-surface);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 14px;
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
-      color: var(--eldamo-text-primary);
-    }
-
-    sl-dialog::part(header) {
-      border-bottom: 1px solid var(--eldamo-surface-border);
-    }
-
-    sl-dialog::part(title) {
-      color: var(--eldamo-gold-bright);
-      font-family: var(--eldamo-font-serif);
-      font-weight: 700;
-      font-size: 1.3rem;
-    }
-
-    sl-dialog::part(footer) {
-      border-top: 1px solid var(--eldamo-surface-border);
-    }
-
-    .about-header {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      margin-bottom: 1.25rem;
-    }
-
     .logo-container {
-      width: 56px;
-      height: 56px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, var(--eldamo-primary), var(--eldamo-accent));
+      width: 52px;
+      height: 52px;
+      border-radius: var(--lustrous-radius-m);
+      background-color: var(--lustrous-color-primary);
+      color: var(--lustrous-color-on-primary);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: white;
       font-weight: 700;
-      font-size: 1.75rem;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      font-size: 1.6rem;
+      flex-shrink: 0;
     }
 
     .app-title {
-      font-family: var(--eldamo-font-serif);
-      font-size: 1.4rem;
-      font-weight: 700;
       color: var(--eldamo-gold-bright);
-      margin: 0;
     }
 
-    .version-badge {
-      font-size: 0.75rem;
-      padding: 0.15rem 0.5rem;
-      border-radius: 12px;
-      background-color: var(--eldamo-surface-border);
-      color: var(--eldamo-text-secondary);
-      display: inline-block;
-      margin-top: 0.2rem;
+    .pillar-card {
+      background-color: var(--lustrous-color-surface-container-low);
+      padding-block: var(--lustrous-space-m);
+      padding-inline: var(--lustrous-space-l);
+      border-radius: var(--lustrous-radius-s);
+      border: 1px solid var(--lustrous-color-outline-variant);
+      display: flex;
+      flex-direction: column;
+      gap: var(--lustrous-space-xs);
     }
 
-    .section {
-      margin-bottom: 1.25rem;
-      font-size: 0.9rem;
-      color: var(--eldamo-text-secondary);
-      line-height: 1.5;
-    }
-
-    .section-title {
-      font-weight: 600;
-      color: var(--eldamo-text);
-      margin-bottom: 0.4rem;
-      font-size: 0.95rem;
-    }
-
-    .tech-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 0.5rem;
-      margin-top: 0.5rem;
-    }
-
-    .tech-item {
-      background-color: var(--eldamo-bg);
-      padding: 0.5rem 0.75rem;
-      border-radius: 6px;
-      border: 1px solid var(--eldamo-surface-border);
-      font-size: 0.8rem;
-    }
-
-    .tech-item strong {
-      color: var(--eldamo-text);
-      display: block;
-    }
-
-    a {
-      color: var(--eldamo-primary);
-      text-decoration: none;
-    }
-
-    a:hover {
-      text-decoration: underline;
+    .pillar-title {
+      color: var(--eldamo-gold-bright);
     }
   `;
+
+  private handleCloseRequest(e: Event) {
+    if (e.target !== e.currentTarget) return;
+    this.handleHide();
+  }
+
+  private handleDialogAction(e: CustomEvent<{ action: "primary" | "secondary" }>) {
+    this.handleHide();
+    if (e.detail?.action === "secondary") {
+      this.dispatchEvent(new CustomEvent("open-welcome", { bubbles: true, composed: true }));
+    }
+  }
 
   private handleHide() {
     this.dispatchEvent(new CustomEvent("modal-closed", { bubbles: true, composed: true }));
@@ -135,53 +81,58 @@ export class AboutModal extends LitElement {
 
   render() {
     return html`
-      <sl-dialog .open=${this.open} label="About Eldamo" @sl-after-hide=${this.handleHide}>
-        <div class="about-header">
-          <div class="logo-container">E</div>
-          <div>
-            <h2 class="app-title">Eldamo Lexicon Viewer</h2>
-            <span class="version-badge">Version ${this.version || "0.1.5"}</span>
-          </div>
-        </div>
+      <lustrous-dialog
+        modal
+        dismissible
+        size="m"
+        heading="About Eldamo"
+        .open=${this.open}
+        primary-action="Close"
+        secondary-action="Welcome Guide"
+        @lustrous-action=${this.handleDialogAction}
+        @lustrous-close-request=${this.handleCloseRequest}
+      >
+        <lustrous-flex direction="column" gap="l">
+          <lustrous-flex align="center" gap="l">
+            <div class="logo-container" aria-hidden="true">E</div>
+            <lustrous-flex direction="column" gap="xs">
+              <lustrous-text class="app-title" variant="headline-small">Eldamo Lexicon Viewer</lustrous-text>
+              <lustrous-badge>Version ${this.version || "0.2.0"}</lustrous-badge>
+            </lustrous-flex>
+          </lustrous-flex>
 
-        <div class="section">
-          Cross-platform desktop dictionary and semantic vector search engine for J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Primitive Elvish, Adûnaic, and 44 other dialects).
-        </div>
+          <lustrous-text variant="body-small" muted block>
+            A calm, fast desktop companion for exploring J.R.R. Tolkien's invented languages — Quenya, Sindarin, Primitive Elvish, Adûnaic, and over 40 related dialects.
+          </lustrous-text>
 
-        <div class="section">
-          <div class="section-title">Data Credits</div>
-          Eldamo language dataset (v${this.dbInfo?.dataset_version || "0.8.13"}) compiled and maintained by <strong>Paul Strack</strong> at
-          <a href="https://eldamo.org" target="_blank" rel="noopener">Eldamo.org</a>.
-        </div>
+          <lustrous-grid columns="2" mobile-columns="1" gap="m">
+            <div class="pillar-card">
+              <lustrous-text class="pillar-title" variant="body-small-emphasized">Offline-First Lexicon</lustrous-text>
+              <lustrous-text variant="caption" muted block>
+                Full-text search, A–Z browsing, semantic domains, source concordance, etymology links, and Tengwar transcription all run locally with no internet or account required.
+              </lustrous-text>
+            </div>
+            <div class="pillar-card">
+              <lustrous-text class="pillar-title" variant="body-small-emphasized">AI Optional, Your Choice</lustrous-text>
+              <lustrous-text variant="caption" muted block>
+                Bring your own Gemini API key in Settings to unlock conceptual search and the Lexicon Grounded AI assistant — or keep AI turned off for a completely private offline dictionary.
+              </lustrous-text>
+            </div>
+          </lustrous-grid>
 
-        <div class="section">
-          <div class="section-title">Technology Stack</div>
-          <div class="tech-grid">
-            <div class="tech-item">
-              <strong>Go & Wails v2</strong>
-              Native desktop container & IPC
-            </div>
-            <div class="tech-item">
-              <strong>SQLite + sqlite-vec</strong>
-              FTS5 BM25 & 768-dim vector index
-            </div>
-            <div class="tech-item">
-              <strong>Lit Web Components</strong>
-              Lightweight reactive UI
-            </div>
-            <div class="tech-item">
-              <strong>Gemini Embedding 2</strong>
-              Multilingual semantic embeddings
-            </div>
-            <div class="tech-item">
-              <strong>Glaemscribe (AGPLv3)</strong>
-              Benjamin Babut's Tengwar engine
-            </div>
-          </div>
-        </div>
-
-        <sl-button slot="footer" variant="primary" @click=${this.handleHide}>Close</sl-button>
-      </sl-dialog>
+          <lustrous-flex direction="column" gap="xs">
+            <lustrous-text variant="body-small-emphasized">Credits</lustrous-text>
+            <lustrous-text variant="body-small" muted block>
+              Eldamo dataset (v${this.dbInfo?.dataset_version || "0.8.14"}) compiled and maintained by
+              <strong>Paul Strack</strong> at
+              <lustrous-link href="https://eldamo.org" target="_blank" rel="noopener" variant="primary" underline="always">
+                Eldamo.org
+              </lustrous-link>.
+              Tengwar script rendering powered by <strong>Glaemscribe</strong> (Benjamin Babut, AGPLv3).
+            </lustrous-text>
+          </lustrous-flex>
+        </lustrous-flex>
+      </lustrous-dialog>
     `;
   }
 }

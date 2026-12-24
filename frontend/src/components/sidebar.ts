@@ -1,5 +1,9 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-badge";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-icon-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-sidebar";
 import { WordEntry } from "./result-card";
 
 export interface HistoryItem {
@@ -79,184 +83,80 @@ export class EldamoSidebar extends LitElement {
     :host {
       display: block;
       height: 100%;
-      background-color: var(--eldamo-surface);
-      border-right: 1px solid var(--eldamo-surface-border);
-      box-sizing: border-box;
-      user-select: none;
     }
 
-    .sidebar-inner {
-      display: flex;
-      flex-direction: column;
+    lustrous-sidebar {
       height: 100%;
-      padding: 0.75rem 0.5rem;
-      box-sizing: border-box;
-    }
-
-    .brand-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.5rem 0.5rem 1rem 0.5rem;
-      flex-shrink: 0;
     }
 
     .brand-wordmark {
-      font-family: var(--eldamo-font-serif);
-      font-size: 1.25rem;
-      font-weight: 700;
       color: var(--eldamo-gold-bright);
-      margin: 0;
     }
 
-    .nav-section {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      margin-bottom: 1rem;
-      flex-shrink: 0;
-    }
-
-    .nav-group-label {
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--eldamo-text-secondary);
-      padding: 0.35rem 0.75rem 0.15rem 0.75rem;
-      opacity: 0.85;
-    }
-
-    .nav-pill {
-      margin-left: auto;
-      font-size: 0.65rem;
-      padding: 0.08rem 0.4rem;
-      border-radius: 999px;
-      border: 1px solid var(--eldamo-surface-border);
-      color: var(--eldamo-text-secondary);
-      background-color: var(--eldamo-bg);
-    }
-
-    .nav-pill.ready {
-      color: #4ade80;
-      border-color: rgba(34, 197, 94, 0.35);
-      background-color: rgba(34, 197, 94, 0.12);
-    }
-
-    .nav-item {
+    .history-row {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
-      width: 100%;
-      padding: 0.5rem 0.75rem;
-      border-radius: 8px;
-      border: none;
-      background: transparent;
-      font-family: inherit;
-      text-align: left;
-      color: var(--eldamo-text-secondary);
-      font-size: 0.9rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background-color 0.15s ease, color 0.15s ease;
+      justify-content: space-between;
+      gap: var(--lustrous-space-xs);
+      padding-block: 2px;
+      padding-inline: var(--lustrous-space-s);
+      border-radius: var(--lustrous-radius-s);
     }
 
-    .nav-item:focus-visible,
-    .history-select-btn:focus-visible {
-      outline: 2px solid var(--eldamo-gold-bright);
+    .history-row:hover {
+      background-color: var(--lustrous-color-surface-container-high);
+    }
+
+    .history-btn {
+      flex: 1;
+      min-width: 0;
+      text-align: start;
+      background: transparent;
+      border: none;
+      padding-block: var(--lustrous-space-xs);
+      padding-inline: var(--lustrous-space-xs);
+      border-radius: var(--lustrous-radius-xs);
+      font-family: var(--lustrous-font-sans);
+      font-size: 0.875rem;
+      color: var(--lustrous-color-on-surface);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-btn:focus-visible {
+      outline: 2px solid var(--lustrous-focus-ring-color);
       outline-offset: 2px;
     }
 
-    .nav-item:hover {
-      background-color: var(--md-sys-color-surface-container-high, rgba(255, 255, 255, 0.05));
-      color: var(--eldamo-text-primary);
-    }
-
-    .nav-item.active {
-      background-color: var(--md-sys-color-primary-container, rgba(176, 198, 255, 0.15));
-      color: var(--eldamo-gold-bright);
-      font-weight: 600;
-    }
-
-    .section-header {
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--eldamo-text-secondary);
-      padding: 0.5rem 0.75rem 0.25rem 0.75rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .history-scroll {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-    }
-
-    .history-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.25rem 0.4rem 0.25rem 0.5rem;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      color: var(--eldamo-text-primary);
-    }
-
-    .history-select-btn {
-      flex: 1;
-      text-align: left;
-      background: transparent;
-      border: none;
-      padding: 0.2rem 0.25rem;
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: inherit;
-      color: inherit;
-      cursor: pointer;
-    }
-
-    .history-item:hover {
-      background-color: var(--md-sys-color-surface-container-high, rgba(255, 255, 255, 0.05));
-    }
-
-    .history-item .word {
+    .word {
       font-weight: 600;
       color: var(--eldamo-gold-bright);
     }
 
-    .history-item .lang {
-      font-size: 0.75rem;
-      color: var(--eldamo-text-secondary);
+    .lang {
+      color: var(--lustrous-color-on-surface-variant);
+      margin-inline-start: var(--lustrous-space-xs);
     }
 
-    .pin-icon {
+    .pin-btn {
       opacity: 0;
       transition: opacity 0.15s ease;
     }
 
-    .history-item:hover .pin-icon,
-    .history-item:focus-within .pin-icon,
-    .history-item.pinned .pin-icon {
+    .history-row:hover .pin-btn,
+    .history-row:focus-within .pin-btn,
+    .history-row.pinned .pin-btn {
       opacity: 1;
     }
 
-    .footer-row {
-      border-top: 1px solid var(--eldamo-surface-border);
-      padding-top: 0.75rem;
-      margin-top: auto;
-      flex-shrink: 0;
+    .footer-actions {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      padding-left: 0.25rem;
-      padding-right: 0.25rem;
+      justify-content: space-between;
+      width: 100%;
+      gap: var(--lustrous-space-xs);
     }
   `;
 
@@ -280,13 +180,11 @@ export class EldamoSidebar extends LitElement {
     );
   }
 
-  private handleToggleCollapse() {
-    this.dispatchEvent(
-      new CustomEvent("toggle-sidebar", {
-        bubbles: true,
-        composed: true,
-      })
-    );
+  private handleToggleCollapse(e?: Event) {
+    if (e instanceof CustomEvent) {
+      e.preventDefault();
+    }
+    this.dispatchEvent(new CustomEvent("toggle-sidebar", { bubbles: true, composed: true }));
   }
 
   private handleSelectHistory(item: HistoryItem) {
@@ -316,142 +214,131 @@ export class EldamoSidebar extends LitElement {
     const isPinned = (id: number) => this.pinnedList.some((p) => p.page_id === id);
 
     return html`
-      <div class="sidebar-inner">
-        <div class="brand-row" data-tauri-drag-region>
-          <div class="brand-wordmark">Eldamo</div>
-          <sl-icon-button
-            name="layout-sidebar"
-            label="Toggle Sidebar"
-            @click=${this.handleToggleCollapse}
-          ></sl-icon-button>
-        </div>
+      <lustrous-sidebar surface-tone="surface" @lustrous-change=${this.handleToggleCollapse}>
+        <lustrous-sidebar-header
+          label="Eldamo"
+          hide-logo
+          collapse-label="Collapse Sidebar"
+          expand-label="Expand Sidebar"
+        ></lustrous-sidebar-header>
 
-        <nav class="nav-section" aria-label="Primary navigation">
-          <div class="nav-group-label">Offline Lexicon</div>
-          <button
-            type="button"
-            class="nav-item ${this.viewMode === "search" ? "active" : ""}"
-            aria-current=${this.viewMode === "search" ? "page" : "false"}
-            @click=${() => this.handleModeSelect("search")}
-          >
-            <sl-icon name="search" aria-hidden="true"></sl-icon>
-            <span>Search</span>
-          </button>
+        <lustrous-sidebar-nav label="Primary navigation">
+          <lustrous-sidebar-scroll-area>
+            <lustrous-sidebar-section heading="Offline Lexicon">
+              <lustrous-sidebar-item
+                icon="search"
+                label="Search"
+                ?active=${this.viewMode === "search"}
+                @click=${() => this.handleModeSelect("search")}
+              ></lustrous-sidebar-item>
+              <lustrous-sidebar-item
+                icon="formatListBulleted"
+                label="Browse A–Z"
+                ?active=${this.viewMode === "browse"}
+                @click=${() => this.handleModeSelect("browse")}
+              ></lustrous-sidebar-item>
+              <lustrous-sidebar-item
+                icon="domain"
+                label="Domains"
+                ?active=${this.viewMode === "domain"}
+                @click=${() => this.handleModeSelect("domain")}
+              ></lustrous-sidebar-item>
+              <lustrous-sidebar-item
+                icon="menuBook"
+                label="Concordance"
+                ?active=${this.viewMode === "concordance"}
+                @click=${() => this.handleModeSelect("concordance")}
+              ></lustrous-sidebar-item>
+              <lustrous-sidebar-item
+                icon="draw"
+                label="Tengwar"
+                ?active=${this.viewMode === "transliterator"}
+                @click=${() => this.handleModeSelect("transliterator")}
+              ></lustrous-sidebar-item>
+            </lustrous-sidebar-section>
 
-          <button
-            type="button"
-            class="nav-item ${this.viewMode === "browse" ? "active" : ""}"
-            aria-current=${this.viewMode === "browse" ? "page" : "false"}
-            @click=${() => this.handleModeSelect("browse")}
-          >
-            <sl-icon name="sort-alpha-down" aria-hidden="true"></sl-icon>
-            <span>Browse A-Z</span>
-          </button>
+            ${this.aiEnabled
+              ? html`
+                  <lustrous-sidebar-section heading="Optional AI">
+                    <lustrous-sidebar-item
+                      icon="chatSpark2"
+                      label="Lexicon Assistant"
+                      ?active=${this.viewMode === "chat"}
+                      @click=${() => this.handleModeSelect("chat")}
+                    >
+                      <lustrous-badge
+                        slot="badge"
+                        size="compact"
+                        tone=${this.hasApiKey ? "positive" : "default"}
+                      >
+                        ${this.hasApiKey ? "Online" : "Opt-in"}
+                      </lustrous-badge>
+                    </lustrous-sidebar-item>
+                  </lustrous-sidebar-section>
+                `
+              : ""}
 
-          <button
-            type="button"
-            class="nav-item ${this.viewMode === "domain" ? "active" : ""}"
-            aria-current=${this.viewMode === "domain" ? "page" : "false"}
-            @click=${() => this.handleModeSelect("domain")}
-          >
-            <sl-icon name="diagram-3" aria-hidden="true"></sl-icon>
-            <span>Domains</span>
-          </button>
+            ${this.pinnedList.length > 0
+              ? html`
+                  <lustrous-sidebar-section heading="Pinned Entries">
+                    ${this.pinnedList.map(
+                      (item) => html`
+                        <div class="history-row pinned">
+                          <button type="button" class="history-btn" @click=${() => this.handleSelectHistory(item)}>
+                            <span class="word">${item.v}</span>
+                            <span class="lang">(${item.l})</span>
+                          </button>
+                          <lustrous-icon-button
+                            class="pin-btn"
+                            icon="unpin"
+                            size="xs"
+                            aria-label="Unpin ${item.v}"
+                            @click=${(e: Event) => this.handleTogglePin(e, item)}
+                          ></lustrous-icon-button>
+                        </div>
+                      `
+                    )}
+                  </lustrous-sidebar-section>
+                `
+              : ""}
 
-          <button
-            type="button"
-            class="nav-item ${this.viewMode === "concordance" ? "active" : ""}"
-            aria-current=${this.viewMode === "concordance" ? "page" : "false"}
-            @click=${() => this.handleModeSelect("concordance")}
-          >
-            <sl-icon name="book" aria-hidden="true"></sl-icon>
-            <span>Concordance</span>
-          </button>
+            ${this.recentList.length > 0
+              ? html`
+                  <lustrous-sidebar-section heading="Recent Entries">
+                    ${this.recentList.map(
+                      (item) => html`
+                        <div class="history-row">
+                          <button type="button" class="history-btn" @click=${() => this.handleSelectHistory(item)}>
+                            <span class="word">${item.v}</span>
+                            <span class="lang">(${item.l})</span>
+                          </button>
+                          <lustrous-icon-button
+                            class="pin-btn"
+                            icon=${isPinned(item.page_id) ? "unpin" : "pin"}
+                            size="xs"
+                            aria-label=${isPinned(item.page_id) ? `Unpin ${item.v}` : `Pin ${item.v}`}
+                            @click=${(e: Event) => this.handleTogglePin(e, item)}
+                          ></lustrous-icon-button>
+                        </div>
+                      `
+                    )}
+                  </lustrous-sidebar-section>
+                `
+              : ""}
+          </lustrous-sidebar-scroll-area>
+        </lustrous-sidebar-nav>
 
-          <button
-            type="button"
-            class="nav-item ${this.viewMode === "transliterator" ? "active" : ""}"
-            aria-current=${this.viewMode === "transliterator" ? "page" : "false"}
-            @click=${() => this.handleModeSelect("transliterator")}
-          >
-            <sl-icon name="pen" aria-hidden="true"></sl-icon>
-            <span>Tengwar</span>
-          </button>
-
-          ${this.aiEnabled
-            ? html`
-                <div class="nav-group-label" style="margin-top: 0.4rem;">Optional AI</div>
-                <button
-                  type="button"
-                  class="nav-item ${this.viewMode === "chat" ? "active" : ""}"
-                  aria-current=${this.viewMode === "chat" ? "page" : "false"}
-                  @click=${() => this.handleModeSelect("chat")}
-                >
-                  <sl-icon name="chat-dots" aria-hidden="true"></sl-icon>
-                  <span>Lexicon Assistant</span>
-                  <span class="nav-pill ${this.hasApiKey ? "ready" : ""}">
-                    ${this.hasApiKey ? "Online" : "Opt-in"}
-                  </span>
-                </button>
-              `
-            : ""}
-        </nav>
-
-        <div class="history-scroll">
-          ${this.pinnedList.length > 0
-            ? html`
-                <div class="section-header">Pinned Entries</div>
-                ${this.pinnedList.map(
-                  (item) => html`
-                    <div class="history-item pinned">
-                      <button type="button" class="history-select-btn" @click=${() => this.handleSelectHistory(item)}>
-                        <span class="word">${item.v}</span>
-                        <span class="lang">(${item.l})</span>
-                      </button>
-                      <sl-icon-button
-                        class="pin-icon"
-                        name="pin-fill"
-                        label="Unpin ${item.v}"
-                        @click=${(e: Event) => this.handleTogglePin(e, item)}
-                      ></sl-icon-button>
-                    </div>
-                  `
-                )}
-              `
-            : ""}
-
-          ${this.recentList.length > 0
-            ? html`
-                <div class="section-header">Recent Entries</div>
-                ${this.recentList.map(
-                  (item) => html`
-                    <div class="history-item">
-                      <button type="button" class="history-select-btn" @click=${() => this.handleSelectHistory(item)}>
-                        <span class="word">${item.v}</span>
-                        <span class="lang">(${item.l})</span>
-                      </button>
-                      <sl-icon-button
-                        class="pin-icon"
-                        name=${isPinned(item.page_id) ? "pin-fill" : "pin"}
-                        label=${isPinned(item.page_id) ? `Unpin ${item.v}` : `Pin ${item.v}`}
-                        @click=${(e: Event) => this.handleTogglePin(e, item)}
-                      ></sl-icon-button>
-                    </div>
-                  `
-                )}
-              `
-            : ""}
-        </div>
-
-        <div class="footer-row">
-          <sl-button size="small" variant="text" @click=${this.handleOpenAbout}>
-            <sl-icon name="info-circle" slot="prefix"></sl-icon> About
-          </sl-button>
-          <sl-button size="small" variant="text" @click=${this.handleOpenSettings}>
-            <sl-icon name="gear" slot="prefix"></sl-icon> Settings
-          </sl-button>
-        </div>
-      </div>
+        <lustrous-sidebar-footer>
+          <div class="footer-actions">
+            <lustrous-button variant="on-surface-variant" size="s" icon="info" @click=${this.handleOpenAbout}>
+              About
+            </lustrous-button>
+            <lustrous-button variant="on-surface-variant" size="s" icon="settings" @click=${this.handleOpenSettings}>
+              Settings
+            </lustrous-button>
+          </div>
+        </lustrous-sidebar-footer>
+      </lustrous-sidebar>
     `;
   }
 }

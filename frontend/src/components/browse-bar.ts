@@ -1,5 +1,9 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-select";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
 
 const ALPHABET = ["ALL", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")];
 
@@ -15,43 +19,26 @@ export class EldamoBrowseBar extends LitElement {
   static styles = css`
     :host {
       display: block;
-      margin-bottom: 1.5rem;
     }
 
-    .browse-container {
+    .browse-card {
       display: flex;
       flex-direction: column;
-      gap: 1rem;
-      background-color: var(--eldamo-surface);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 8px;
-      padding: 1.25rem;
+      gap: var(--lustrous-space-l);
+      background-color: var(--lustrous-color-surface);
+      border: 1px solid var(--lustrous-color-outline-variant);
+      border-radius: var(--lustrous-radius-m);
+      padding: var(--lustrous-space-xl);
     }
 
     .letter-strip {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.35rem;
+      gap: var(--lustrous-space-xs);
     }
 
-    .letter-btn {
-      min-width: 2rem;
-    }
-
-    .controls-row {
-      display: flex;
-      gap: 1rem;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-    }
-
-    .pagination {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      font-size: 0.9rem;
-      color: var(--eldamo-text-secondary);
+    .lang-select {
+      min-width: 220px;
     }
   `;
 
@@ -61,9 +48,8 @@ export class EldamoBrowseBar extends LitElement {
     this.emitBrowseChange();
   }
 
-  private handleLanguageChange(e: CustomEvent) {
-    const target = e.target as HTMLSelectElement;
-    this.selectedLanguage = target.value;
+  private handleLanguageChange(e: CustomEvent<{ value: string }>) {
+    this.selectedLanguage = e.detail.value;
     this.currentPage = 1;
     this.emitBrowseChange();
   }
@@ -99,57 +85,62 @@ export class EldamoBrowseBar extends LitElement {
 
   render() {
     const maxPage = Math.ceil(this.totalCount / this.pageSize) || 1;
+    const langOptions = [
+      { value: "", label: "All Languages" },
+      ...this.languages.map((l) => ({ value: l.id, label: `${l.name} (${l.id})` })),
+    ];
 
     return html`
-      <div class="browse-container">
+      <div class="browse-card">
         <div class="letter-strip">
           ${ALPHABET.map(
             (char) => html`
-              <sl-button
-                class="letter-btn"
-                size="small"
-                variant=${this.selectedLetter === char ? "primary" : "default"}
+              <lustrous-button
+                size="xs"
+                variant=${this.selectedLetter === char ? "accent" : "outline"}
                 @click=${() => this.handleLetterClick(char)}
               >
                 ${char}
-              </sl-button>
+              </lustrous-button>
             `
           )}
         </div>
 
-        <div class="controls-row">
-          <sl-select
+        <lustrous-flex align="center" justify="space-between" gap="l" wrap="wrap">
+          <lustrous-select
+            class="lang-select"
+            size="s"
             aria-label="Filter browse results by language"
             placeholder="All Languages"
-            clearable
-            value=${this.selectedLanguage}
-            @sl-change=${this.handleLanguageChange}
-            style="min-width: 220px;"
-          >
-            <sl-option value="">All Languages</sl-option>
-            ${this.languages.map(
-              (l) => html`<sl-option value=${l.id}>${l.name} (${l.id})</sl-option>`
-            )}
-          </sl-select>
+            .options=${langOptions}
+            .value=${this.selectedLanguage}
+            @lustrous-change=${this.handleLanguageChange}
+          ></lustrous-select>
 
-          <div class="pagination">
-            <sl-button
-              size="small"
+          <lustrous-flex align="center" gap="m">
+            <lustrous-button
+              size="xs"
+              variant="outline"
+              icon="chevronLeft"
               ?disabled=${this.currentPage <= 1}
               @click=${this.handlePrevPage}
             >
-              ← Prev
-            </sl-button>
-            <span>Page ${this.currentPage} of ${maxPage} (${this.totalCount} entries)</span>
-            <sl-button
-              size="small"
+              Prev
+            </lustrous-button>
+            <lustrous-text variant="body-small" muted>
+              Page ${this.currentPage} of ${maxPage} (${this.totalCount.toLocaleString()} entries)
+            </lustrous-text>
+            <lustrous-button
+              size="xs"
+              variant="outline"
+              trailing-icon="chevronRight"
               ?disabled=${this.currentPage >= maxPage}
               @click=${this.handleNextPage}
             >
-              Next →
-            </sl-button>
-          </div>
-        </div>
+              Next
+            </lustrous-button>
+          </lustrous-flex>
+        </lustrous-flex>
       </div>
     `;
   }

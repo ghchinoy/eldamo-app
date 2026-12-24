@@ -1,6 +1,6 @@
 # Eldamo App
 
-A cross-platform desktop dictionary and semantic concept search engine for J.R.R. Tolkien's constructed Elvish languages and Mannish tongues.
+An offline-first desktop lexicon and optional AI research companion for J.R.R. Tolkien's constructed languages — covering 35,994+ entries across Quenya, Sindarin, Primitive Elvish, Adûnaic, Khuzdul, and 43 other dialects.
 
 ![Eldamo Desktop App Screenshot](docs/assets/app_main.webp)
 
@@ -9,8 +9,11 @@ A cross-platform desktop dictionary and semantic concept search engine for J.R.R
 ## Table of Contents
 
 - [Quick Start & Installation](#quick-start--installation)
+- [Usage Examples](#usage-examples)
+- [Offline-First, AI-Optional Design](#offline-first-ai-optional-design)
 - [Key Features](#key-features)
-- [Search & Transliteration Examples](#search--transliteration-examples)
+- [Local Development Setup](#local-development-setup)
+- [Release & Publishing](#release--publishing)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
 - [Credits & License](#credits--license)
@@ -19,104 +22,127 @@ A cross-platform desktop dictionary and semantic concept search engine for J.R.R
 
 ## Quick Start & Installation
 
-### Option 1: Download Desktop Binary (Recommended)
-
-Download the latest pre-compiled release for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest).
+Download the latest native desktop installer for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest):
 
 ```bash
-# macOS: Mount installer DMG and drag Eldamo Desktop to Applications
+# macOS: Mount the signed & notarized DMG and drag Eldamo Desktop to /Applications
 hdiutil attach Eldamo-macOS.dmg
-# Or double-click Eldamo-macOS.dmg in Finder and drag to /Applications
 
 # Windows: Run Eldamo-Windows-installer.exe
-# (If SmartScreen prompts "Windows protected your PC", click "More info" -> "Run anyway")
+# (If SmartScreen prompts "Windows protected your PC", choose "More info" -> "Run anyway")
 
-# Linux: Extract and run
+# Linux: Extract and launch
 tar -xzvf Eldamo-Linux.tar.gz
 ./Eldamo
 ```
 
-*On first launch, open **Settings** (`⌘,`) to download the prebuilt 768-dimensional vector database (`eldamo-db.zip`, ~113MB).*
+On first launch, open **Settings → Database** (`⌘,` / `Ctrl+,`) and choose either:
+- **Offline / Non-AI Database** (`eldamo-db-fts.zip`, ~15 MB) — complete dictionary, FTS5 search, etymologies, domains, concordance, and Tengwar with zero AI features.
+- **Full AI + Offline Database** (`eldamo-db.zip`, ~114 MB) — everything above plus precomputed 768-dim semantic embeddings.
 
 ---
 
-### Option 2: Build From Source
+## Usage Examples
 
-```bash
-# 1. Clone repository
-git clone https://github.com/ghchinoy/eldamo-app.git
-cd eldamo-app
+### Keyword & Conceptual Search
+```text
+# Exact full-text search (100% offline, instant FTS5 BM25)
+elen           -> Quenya "star" (root √EL), Sindarin cognate êl, PE17/LotR/WJ attestations
+"bright star"  -> Exact phrase matches across glosses and linguistic notes
 
-# 2. Install dependencies & build FTS database
-npm install --prefix frontend
-make build-db-fts
-
-# 3. Launch application in dev mode
-make dev
+# Optional semantic concept search (requires Full DB + Gemini API key)
+words related to radiance or morning light
+  -> calë (light), glær (gleam), galad (radiance), anar (sun)
 ```
 
-*(See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for full prerequisite versions and build pipeline details).*
+### Live Tengwar Transliteration (100% Offline)
+| Language | Input Phrase | Glaemscribe Mode |
+|---|---|---|
+| **Quenya** | `namárië` | Quenya Classical |
+| **Sindarin** | `A Elbereth` | Sindarin General Use |
+| **Black Speech** | `ash nazg durbatulûk` | Black Speech |
+
+---
+
+## Offline-First, AI-Optional Design
+
+Eldamo Desktop is built around a strict boundary between **core offline linguistic tools** and **opt-in online AI features**:
+
+- **100% Offline Core (No Account, No Key, No Network):** Exact full-text search (`FTS5`), A–Z browsing, semantic domain taxonomy, bibliographic source concordance, grouped manuscript attestations, etymological derivations/cognates, and Glaemscribe Tengwar rendering all execute locally on disk.
+- **Explicit AI Opt-In:** Toggle AI features on or off in **Settings → AI & API Key**. Add your own Google AI Studio Gemini API key only if you want:
+  1. **Live Semantic Vector Search** (falls back cleanly to FTS5 keyword search if offline or unconfigured).
+  2. **Lexicon Grounded AI Assistant** (defaults to `gemini-helium`, grounded in retrieved Eldamo entries with clickable citation chips and an offline fallback).
+  3. **Local Vector Rebuilds** when compiling custom embeddings from upstream XML.
 
 ---
 
 ## Key Features
 
-- **100% Offline Capable**: Exact keyword search (FTS5 BM25), A–Z browsing, domain filters, source concordance, Tengwar tools, and etymology inspection run entirely on-disk without internet or API keys.
-- **35,900+ Lexicon Entries**: Complete coverage of Quenya, Sindarin, Primitive Elvish, Adûnaic, Westron, Khuzdul, and 42 other Tolkien language varieties.
-- **Hybrid Search Engine**: Instant exact keyword search and optional semantic concept search using 768-dim L2-normalized vector embeddings.
-- **Glaemscribe Tengwar Engine**: Live Elvish script transliteration rendered on search cards, detail views, and a dedicated **Tengwar Transliterator** tool with bundled Annatar, Eldamar, and Parmaite web fonts.
-- **Side-by-Side Etymology Panel**: Persistent right-rail inspector displaying headword details, parent root derivations, cross-language cognates, child words, and manuscript attestations (`PE17`, `Let`, `WJ`).
-- **Lexicon Assistant**: Lexicon-grounded AI chat interface to ask natural-language questions about Elvish grammar, etymologies, and word roots with interactive citation chips.
-- **Material 3 Neutral Blue Theme**: Clean light/dark modes with system auto-adaptation and offline local Shoelace UI components.
+- **35,994+ Lexicon Entries (`v0.8.14`)**: Full coverage of Paul Strack's Eldamo dataset across 48 Tolkien language periods and dialects.
+- **Lustrous Lit Design System**: Built on `@ghchinoy/lustrous-lit` with Eldamo parchment light & deep obsidian dark themes, WCAG 2.1 AA form controls, top-layer dialogs/panels, and keyboard shortcuts (`⌘B` sidebar, `⌘,` settings, `⌘⇧L` activity log).
+- **Curated Entry Details Rail**: Inspect headwords, live Tengwar glyphs, etymological derivations, cross-language cognates, child forms, and **source-grouped attestations** (`LotR`, `PE17`, `WJ`, `Let`, etc.) with one-click deep-links into Source Concordance.
+- **Glaemscribe Tengwar Engine**: Live Elvish script transliteration across 7 modes with bundled Tengwar Annatar, Eldamar, and Parmaite web fonts.
+- **Local Structured Audit & Activity Log**: Privacy-safe rotating JSONL logs (`slog`) with automatic API-key redaction, an in-app **Activity & Error Log** drawer (`⌘⇧L`), and one-click **Copy Diagnostics**.
 
 ---
 
-## Offline Usage & Gemini API Key Clarity
+## Local Development Setup
 
-Eldamo App works out-of-the-box **without an API key or network connection**:
+### Prerequisites
+- **Go** `1.27.5+`
+- **Wails v2 CLI** `v2.17.4` (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4`)
+- **Node.js** `>=22.23.4`
 
-- **Usable 100% Offline**: All core lexicon views (Search, Browse, Domains, Concordance, Tengwar, Etymology Rail) operate locally on your machine.
-- **Prebuilt Database**: Downloading `eldamo-db.zip` on first launch installs the complete dictionary and pre-calculated vector index.
-- **When is a Gemini API Key Needed?**
-  1. **Live Query-Time Vector Search**: Generating live embeddings for concept search (if no key is set, the app gracefully falls back to exact keyword search).
-  2. **Lexicon Assistant AI Chat**: Generating conversational explanatory answers (without a key, the assistant still returns grounded lexicon entry matches).
-  3. **Local DB Rebuilds**: Generating fresh vector embeddings when compiling a database locally from raw XML.
+### Clone, Fetch Database & Run
+```bash
+git clone https://github.com/ghchinoy/eldamo-app.git
+cd eldamo-app
+
+# 1. Install frontend dependencies
+npm install --prefix frontend
+
+# 2. Get a local database (choose one — no API key required)
+make fetch-db                   # Download prebuilt vector + FTS5 DB from GitHub Releases
+# OR:
+make build-db-fts               # Build 100% offline FTS5 DB locally from XML (~2 seconds)
+
+# 3. Verify TypeScript, Vite, and Go builds
+make check
+
+# 4. Run desktop app in hot-reload dev mode (Vite dev server on :1425)
+ELDAMO_LOG_LEVEL=debug make dev
+```
 
 ---
 
-## Search & Transliteration Examples
+## Release & Publishing
 
-### Full-Text & Concept Search
-- `star` / `elen` / `calë` → Exact keyword lookups across forms and English glosses.
-- *"words related to radiance or morning light"* → Semantic concept query retrieving `calë` (light), `glær` (gleam), `galad` (radiance), and `anar` (sun).
+App releases and dataset releases are decoupled:
+- **App binaries** are built, signed, notarized (macOS), and published automatically by `.github/workflows/release.yml` when a semver tag (`vX.Y.Z`) is pushed after `make bump-version VERSION=X.Y.Z`.
+- **Dataset archives** (`eldamo-db.zip` and `eldamo-db-fts.zip`) are published to the rolling `dataset-latest` release via `make sync-db` and carried forward onto app releases automatically.
 
-### Live Tengwar Transliteration
-| Language | Input Phrase | Mode | Output |
-|---|---|---|---|
-| **Quenya** | `namárië` | Quenya Classical | `5#t~C7T`V` |
-| **Sindarin** | `A Elbereth` | Sindarin General Use | ` ` |
-| **Black Speech** | `ash nazg durbatulûk` | Black Speech | ` 5 7` |
+See [Developer Guide §5](docs/DEVELOPER_GUIDE.md#5-release--packaging-process) for the exact step-by-step release checklist.
 
 ---
 
 ## Documentation
 
-Comprehensive documentation is available in the `docs/` directory:
-
 | Guide | Description |
 |---|---|
-| 📖 **[User Guide](docs/USER_GUIDE.md)** | Complete walkthrough of search modes, language taxonomy, Right Rail etymology inspection, Tengwar tools, and settings. |
-| 🛠️ **[Developer Guide](docs/DEVELOPER_GUIDE.md)** | Architecture overview, Lit Web Component hierarchy, Makefile commands, Vertex AI ADC database generation, and release workflows. |
+| [User Guide](docs/USER_GUIDE.md) | Complete walkthrough of offline search, source concordance, Right Rail etymologies, Tengwar tools, Lexicon Assistant, and local diagnostics. |
+| [Developer Guide](docs/DEVELOPER_GUIDE.md) | Architecture, Makefile targets, `internal/logging` instrumentation, incremental database sync, and release automation. |
+| [Component Reference](docs/COMPONENTS.md) | Lustrous Lit Web Component hierarchy, properties, custom events, and keyboard shortcuts. |
+| [AI SDK & MCP Spike](docs/SPIKE_AI_SDK_MCP.md) | Architecture memo evaluating `google.golang.org/genai` + official MCP Go SDK (`candir`) vs Genkit Go for `v0.3.0`. |
 
 ---
 
 ## Contributing
 
-Contributions are welcome! Whether fixing bugs, adding linguistic dataset features, or refining UI components:
+Contributions are welcome!
 
-1. Read the **[Developer Guide](docs/DEVELOPER_GUIDE.md)** for setup and architecture details.
-2. Check open tasks in `bd ready` (`bd` issue tracker) before starting major work.
-3. Ensure `make check` passes cleanly before opening a pull request.
+1. Read the [Developer Guide](docs/DEVELOPER_GUIDE.md) for architecture conventions and setup.
+2. Check unblocked tasks via `bd ready` (`bd` issue tracker).
+3. Run `make check` and `go test -race -tags "sqlite_fts5" ./...` before opening a pull request.
 
 ---
 
@@ -124,4 +150,4 @@ Contributions are welcome! Whether fixing bugs, adding linguistic dataset featur
 
 - **Eldamo Dataset**: Compiled and maintained by **Paul Strack** at [Eldamo.org](https://eldamo.org).
 - **Glaemscribe Engine**: Created by **Benjamin Babut** ([Talagan](https://github.com/BenTalagan/glaemscribe)) under the AGPLv3 license.
-- **Code License**: Eldamo App source code is licensed under the **[MIT License](LICENSE)**.
+- **License**: Eldamo App source code is licensed under the **[MIT License](LICENSE)**.

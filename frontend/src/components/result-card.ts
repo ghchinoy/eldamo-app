@@ -1,6 +1,12 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-badge";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-pressable";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
+import "@ghchinoy/lustrous-lit/components/lustrous-tooltip";
 import { transcribe, mapLanguageToMode } from "../services/glaemscribe";
+import { describeLanguage, describeMark, describeSpeech } from "../services/lexicon-glossary";
 import { tengwarStyles } from "../styles/tengwar-styles";
 
 export interface WordEntry {
@@ -53,84 +59,41 @@ export class EldamoResultCard extends LitElement {
   static styles = [
     tengwarStyles,
     css`
-    :host {
-      display: block;
-    }
+      :host {
+        display: block;
+      }
 
-    .card-wrapper {
-      display: block;
-      width: 100%;
-      padding: 0;
-      border: none;
-      background: transparent;
-      text-align: left;
-      font-family: inherit;
-      cursor: pointer;
-    }
+      lustrous-pressable {
+        width: 100%;
+      }
 
-    .card-wrapper:focus-visible {
-      outline: 2px solid var(--eldamo-gold-bright);
-      outline-offset: 2px;
-      border-radius: 10px;
-    }
+      lustrous-tooltip {
+        --lustrous-tooltip-max-width: 260px;
+      }
 
-    sl-card {
-      width: 100%;
-      pointer-events: none;
-    }
+      .word-form {
+        color: var(--eldamo-gold-bright);
+      }
 
-    sl-card::part(base) {
-      background-color: var(--eldamo-surface);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 10px;
-      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    }
+      .tengwar-inline {
+        margin-inline-start: var(--lustrous-space-s);
+        opacity: 0.9;
+      }
 
-    .card-wrapper:hover sl-card::part(base) {
-      transform: translateY(-2px);
-      border-color: var(--eldamo-gold-bright);
-      box-shadow: 0 4px 16px rgba(243, 208, 130, 0.15);
-    }
+      .gloss-row {
+        margin-top: var(--lustrous-space-xs);
+      }
 
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      margin-bottom: 0.5rem;
-    }
+      .notes-row {
+        margin-top: var(--lustrous-space-xs);
+      }
 
-    .word-form {
-      font-family: var(--eldamo-font-serif);
-      font-size: 1.35rem;
-      font-weight: 700;
-      color: var(--eldamo-gold-bright);
-    }
-
-    .meta-badges {
-      display: flex;
-      gap: 0.4rem;
-      align-items: center;
-    }
-
-    .gloss {
-      font-size: 1.05rem;
-      font-weight: 600;
-      color: var(--eldamo-text-primary);
-      margin-bottom: 0.5rem;
-      line-height: 1.4;
-    }
-
-    .notes-preview {
-      font-size: 0.88rem;
-      color: var(--eldamo-text-secondary);
-      line-height: 1.5;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-  `,
+      @media (forced-colors: active) {
+        lustrous-pressable {
+          border: 1px solid ButtonBorder;
+        }
+      }
+    `,
   ];
 
   private handleClick(e: Event) {
@@ -147,38 +110,71 @@ export class EldamoResultCard extends LitElement {
   private renderScoreBadge(score: number) {
     const clampedScore = Math.min(Math.max(score, 0), 1.0);
     const percent = Math.round(clampedScore * 100);
-    let variant: "success" | "primary" | "neutral" = "neutral";
-    if (percent >= 85) variant = "success";
-    else if (percent >= 70) variant = "primary";
-
-    return html`<sl-badge variant=${variant} style="font-weight: 600;">${percent}% match</sl-badge>`;
+    const tone = percent >= 85 ? "positive" : percent >= 70 ? "accent" : "default";
+    return html`
+      <lustrous-tooltip content="Cosine similarity to your semantic search query" delay="150">
+        <lustrous-badge tone=${tone}>${percent}% match</lustrous-badge>
+      </lustrous-tooltip>
+    `;
   }
 
   render() {
     const { entry, score } = this.result;
     return html`
-      <button type="button" class="card-wrapper" @click=${this.handleClick}>
-        <sl-card>
-          <div class="card-header">
-            <div class="word-form">
-              ${entry.v}
-              ${this.tengwarText ? html`<span class="tengwar-text" style="margin-left: 0.6rem; opacity: 0.9;">${this.tengwarText}</span>` : ""}
-              ${entry.mark ? html`<sl-tag size="small" variant="neutral">${entry.mark}</sl-tag>` : ""}
-            </div>
-            <div class="meta-badges">
+      <lustrous-pressable
+        background="surface"
+        border
+        border-radius="m"
+        padding="l"
+        shadow="1"
+        @click=${this.handleClick}
+      >
+        <lustrous-flex direction="column" gap="xs" width="full">
+          <lustrous-flex align="baseline" justify="space-between" gap="m" wrap="wrap">
+            <lustrous-flex align="baseline" gap="s" wrap="wrap">
+              <lustrous-text class="word-form" variant="headline-small">${entry.v}</lustrous-text>
+              ${this.tengwarText ? html`<span class="tengwar-text tengwar-inline">${this.tengwarText}</span>` : ""}
+              ${entry.mark
+                ? html`
+                    <lustrous-tooltip content=${describeMark(entry.mark)} delay="150">
+                      <lustrous-badge size="compact" tone="warning">${entry.mark}</lustrous-badge>
+                    </lustrous-tooltip>
+                  `
+                : ""}
+            </lustrous-flex>
+
+            <lustrous-flex align="center" gap="xs" wrap="wrap">
               ${this.showScore && score > 0 ? this.renderScoreBadge(score) : ""}
-              <sl-badge variant="primary">${entry.l}</sl-badge>
-              ${entry.speech ? html`<sl-badge variant="neutral">${entry.speech}</sl-badge>` : ""}
-            </div>
+              <lustrous-tooltip content=${describeLanguage(entry.l)} delay="150">
+                <lustrous-badge tone="accent">${entry.l}</lustrous-badge>
+              </lustrous-tooltip>
+              ${entry.speech
+                ? html`
+                    <lustrous-tooltip content=${describeSpeech(entry.speech)} delay="150">
+                      <lustrous-badge>${entry.speech}</lustrous-badge>
+                    </lustrous-tooltip>
+                  `
+                : ""}
+            </lustrous-flex>
+          </lustrous-flex>
+
+          <div class="gloss-row">
+            <lustrous-text variant="body-medium-emphasized" block>
+              ${entry.gloss ? entry.gloss : html`<em>(No English gloss)</em>`}
+            </lustrous-text>
           </div>
 
-          <div class="gloss">
-            ${entry.gloss ? entry.gloss : html`<em>(No English gloss)</em>`}
-          </div>
-
-          ${entry.notes_clean ? html`<div class="notes-preview">${entry.notes_clean}</div>` : ""}
-        </sl-card>
-      </button>
+          ${entry.notes_clean
+            ? html`
+                <div class="notes-row">
+                  <lustrous-text variant="body-small" muted max-lines="2" block>
+                    ${entry.notes_clean}
+                  </lustrous-text>
+                </div>
+              `
+            : ""}
+        </lustrous-flex>
+      </lustrous-pressable>
     `;
   }
 }

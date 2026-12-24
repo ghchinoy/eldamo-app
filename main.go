@@ -6,6 +6,7 @@ import (
 	"eldamo-app/internal/app"
 
 	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -28,6 +29,9 @@ func main() {
 	subAppMenu.AddText("Preferences…", keys.CmdOrCtrl(","), func(_ *menu.CallbackData) {
 		application.NotifyOpenConfig()
 	})
+	subAppMenu.AddText("Activity & Error Log", keys.Combo("l", keys.CmdOrCtrlKey, keys.ShiftKey), func(_ *menu.CallbackData) {
+		application.NotifyOpenNotifications()
+	})
 	subAppMenu.AddSeparator()
 	subAppMenu.AddText("Quit Eldamo", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
 		application.Quit()
@@ -37,10 +41,12 @@ func main() {
 	appMenu.Append(menu.WindowMenu())
 
 	err := wails.Run(&options.App{
-		Title:  "Eldamo - Elvish Lexicon",
-		Width:  1200,
-		Height: 800,
-		Menu:   appMenu,
+		Title:    "Eldamo - Elvish Lexicon",
+		Width:    1200,
+		Height:   800,
+		Menu:     appMenu,
+		Logger:   application.WailsLogger(),
+		LogLevel: logger.INFO,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

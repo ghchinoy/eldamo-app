@@ -1,5 +1,12 @@
 import { LitElement, html, css } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-badge";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-grid";
+import "@ghchinoy/lustrous-lit/components/lustrous-select";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
+import "@ghchinoy/lustrous-lit/components/lustrous-text-area";
 import { transcribe, MODES, CHARSETS } from "../services/glaemscribe";
 import { tengwarStyles } from "../styles/tengwar-styles";
 
@@ -15,89 +22,58 @@ export class EldamoTransliteratorBar extends LitElement {
   static styles = [
     tengwarStyles,
     css`
-    :host {
-      display: block;
-      margin-top: 1.5rem;
-    }
+      :host {
+        display: block;
+      }
 
-    .container {
-      background-color: var(--eldamo-surface);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 8px;
-      padding: 1.5rem;
-    }
+      .container {
+        display: flex;
+        flex-direction: column;
+        gap: var(--lustrous-space-xl);
+        background-color: var(--lustrous-color-surface);
+        border: 1px solid var(--lustrous-color-outline-variant);
+        border-radius: var(--lustrous-radius-m);
+        padding: var(--lustrous-space-2xl);
+      }
 
-    .title-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1rem;
-    }
+      .title {
+        color: var(--eldamo-gold-bright);
+      }
 
-    .title {
-      font-family: var(--eldamo-font-serif);
-      font-size: 1.5rem;
-      color: var(--eldamo-gold-bright);
-      margin: 0;
-    }
+      .output-box {
+        background-color: var(--lustrous-color-surface-container-low);
+        border: 1px solid var(--lustrous-color-outline-variant);
+        border-radius: var(--lustrous-radius-m);
+        padding: var(--lustrous-space-2xl);
+        min-height: 110px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        position: relative;
+        gap: var(--lustrous-space-m);
+      }
 
-    .controls-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1rem;
-      margin-bottom: 1.25rem;
-    }
+      .tengwar-rendered {
+        font-size: 2.4rem;
+        line-height: 1.4;
+        color: var(--eldamo-gold-bright);
+        word-break: break-all;
+      }
 
-    .preset-chips {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-bottom: 1rem;
-      align-items: center;
-    }
+      .raw-code {
+        font-family: var(--lustrous-font-code);
+        font-size: 0.75rem;
+        color: var(--lustrous-color-on-surface-variant);
+      }
 
-    .preset-label {
-      font-size: 0.85rem;
-      color: var(--eldamo-text-secondary);
-      margin-right: 0.25rem;
-    }
-
-    .output-box {
-      background-color: var(--eldamo-bg);
-      border: 1px solid var(--eldamo-gold-muted);
-      border-radius: 8px;
-      padding: 1.5rem;
-      min-height: 100px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      text-align: center;
-      margin-top: 1rem;
-      position: relative;
-    }
-
-    .tengwar-rendered {
-      font-size: 2.4rem;
-      line-height: 1.4;
-      color: var(--eldamo-gold-bright);
-      word-break: break-all;
-    }
-
-    .raw-code {
-      font-family: monospace;
-      font-size: 0.8rem;
-      color: var(--eldamo-text-secondary);
-      margin-top: 0.75rem;
-      opacity: 0.8;
-    }
-
-    .copy-btn {
-      position: absolute;
-      top: 0.75rem;
-      right: 0.75rem;
-    }
-  `,
+      .copy-btn {
+        position: absolute;
+        top: var(--lustrous-space-m);
+        inset-inline-end: var(--lustrous-space-m);
+      }
+    `,
   ];
 
   connectedCallback() {
@@ -121,20 +97,18 @@ export class EldamoTransliteratorBar extends LitElement {
   }
 
   private handleInput(e: Event) {
-    const target = e.target as HTMLInputElement;
+    const target = e.target as HTMLTextAreaElement;
     this.inputText = target.value;
     this.updateTranscription();
   }
 
-  private handleModeChange(e: Event) {
-    const target = e.target as HTMLSelectElement;
-    this.selectedMode = target.value;
+  private handleModeChange(e: CustomEvent<{ value: string }>) {
+    this.selectedMode = e.detail.value;
     this.updateTranscription();
   }
 
-  private handleCharsetChange(e: Event) {
-    const target = e.target as HTMLSelectElement;
-    this.selectedCharset = target.value;
+  private handleCharsetChange(e: CustomEvent<{ value: string }>) {
+    this.selectedCharset = e.detail.value;
     this.updateTranscription();
   }
 
@@ -154,64 +128,88 @@ export class EldamoTransliteratorBar extends LitElement {
   }
 
   render() {
+    const modeOptions = MODES.map((m) => ({ value: m.id, label: m.name }));
+    const charsetOptions = CHARSETS.map((c) => ({ value: c.id, label: c.name }));
+
     return html`
       <div class="container">
-        <div class="title-row">
-          <h2 class="title">Tengwar Transliterator</h2>
-          <sl-badge variant="neutral">Glaemscribe Engine</sl-badge>
-        </div>
+        <lustrous-flex align="center" justify="space-between" gap="m" wrap="wrap">
+          <lustrous-text class="title" variant="headline-medium" heading="2">
+            Tengwar Transliterator
+          </lustrous-text>
+          <lustrous-badge>Glaemscribe Engine</lustrous-badge>
+        </lustrous-flex>
 
-        <div class="controls-grid">
-          <div>
-            <sl-select label="Transcription Mode" .value=${this.selectedMode} @sl-change=${this.handleModeChange}>
-              ${MODES.map((m) => html`<sl-option value=${m.id}>${m.name}</sl-option>`)}
-            </sl-select>
-          </div>
-          <div>
-            <sl-select label="Font / Encoding" .value=${this.selectedCharset} @sl-change=${this.handleCharsetChange}>
-              ${CHARSETS.map((c) => html`<sl-option value=${c.id}>${c.name}</sl-option>`)}
-            </sl-select>
-          </div>
-        </div>
+        <lustrous-grid columns="2" mobile-columns="1" gap="l">
+          <lustrous-select
+            label="Transcription Mode"
+            .options=${modeOptions}
+            .value=${this.selectedMode}
+            @lustrous-change=${this.handleModeChange}
+          ></lustrous-select>
 
-        <div class="preset-chips">
-          <span class="preset-label">Sample Presets:</span>
-          <sl-button size="small" variant="neutral" @click=${() => this.setPreset("Elen síla lúmenn' omentielvo", "quenya-tengwar-classical")}>
-            Quenya: Elen síla...
-          </sl-button>
-          <sl-button size="small" variant="neutral" @click=${() => this.setPreset("A Elbereth Gilthoniel", "sindarin-tengwar-general_use")}>
-            Sindarin: A Elbereth...
-          </sl-button>
-          <sl-button size="small" variant="neutral" @click=${() => this.setPreset("Ash nazg durbatulûk", "blackspeech-tengwar-general_use")}>
-            Black Speech: Ash nazg...
-          </sl-button>
-          <sl-button size="small" variant="neutral" @click=${() => this.setPreset("The Lord of the Rings", "english-tengwar-espeak")}>
+          <lustrous-select
+            label="Font / Encoding"
+            .options=${charsetOptions}
+            .value=${this.selectedCharset}
+            @lustrous-change=${this.handleCharsetChange}
+          ></lustrous-select>
+        </lustrous-grid>
+
+        <lustrous-flex align="center" gap="s" wrap="wrap">
+          <lustrous-text variant="body-small" muted>Sample Presets:</lustrous-text>
+          <lustrous-button
+            size="xs"
+            variant="tonal"
+            @click=${() => this.setPreset("Elen síla lúmenn' omentielvo", "quenya-tengwar-classical")}
+          >
+            Quenya: Elen síla…
+          </lustrous-button>
+          <lustrous-button
+            size="xs"
+            variant="tonal"
+            @click=${() => this.setPreset("A Elbereth Gilthoniel", "sindarin-tengwar-general_use")}
+          >
+            Sindarin: A Elbereth…
+          </lustrous-button>
+          <lustrous-button
+            size="xs"
+            variant="tonal"
+            @click=${() => this.setPreset("Ash nazg durbatulûk", "blackspeech-tengwar-general_use")}
+          >
+            Black Speech: Ash nazg…
+          </lustrous-button>
+          <lustrous-button
+            size="xs"
+            variant="tonal"
+            @click=${() => this.setPreset("The Lord of the Rings", "english-tengwar-espeak")}
+          >
             English: Lord of the Rings
-          </sl-button>
-        </div>
+          </lustrous-button>
+        </lustrous-flex>
 
-        <sl-textarea
+        <lustrous-text-area
           label="Input Text (Latin Transliteration)"
-          .value=${this.inputText}
-          @sl-input=${this.handleInput}
           rows="2"
-          resize="none"
-        ></sl-textarea>
+          auto-grow
+          .value=${this.inputText}
+          @input=${this.handleInput}
+        ></lustrous-text-area>
 
         <div class="output-box">
-          <sl-button
+          <lustrous-button
             class="copy-btn"
-            size="small"
-            variant="default"
-            @click=${this.handleCopy}
+            size="xs"
+            variant="outline"
+            icon=${this.copied ? "check" : "copy"}
             ?disabled=${!this.outputText}
+            @click=${this.handleCopy}
           >
-            <sl-icon name=${this.copied ? "check" : "copy"} slot="prefix"></sl-icon>
             ${this.copied ? "Copied" : "Copy Output"}
-          </sl-button>
+          </lustrous-button>
 
           <div class="tengwar-rendered tengwar-text">
-            ${this.outputText || html`<em style="font-size: 1rem; color: var(--eldamo-text-secondary);">(Enter text to transcribe)</em>`}
+            ${this.outputText || html`<lustrous-text variant="body-medium" muted>(Enter text to transcribe)</lustrous-text>`}
           </div>
 
           ${this.outputText ? html`<div class="raw-code">Raw Font Sequence: ${this.outputText}</div>` : ""}

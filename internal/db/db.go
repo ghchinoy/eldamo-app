@@ -300,6 +300,45 @@ func (d *Database) SearchFTS(query string, lang *string, speech *string, limit i
 	return results, nil
 }
 
+// NormalizeL2 returns a unit-length L2-normalized copy of vec.
+// Zero-norm or empty vectors are returned unchanged without NaNs.
+func NormalizeL2(vec []float32) []float32 {
+	if len(vec) == 0 {
+		return nil
+	}
+	var sumSq float64
+	for _, v := range vec {
+		sumSq += float64(v) * float64(v)
+	}
+	out := make([]float32, len(vec))
+	if sumSq == 0 {
+		copy(out, vec)
+		return out
+	}
+	invNorm := 1.0 / math.Sqrt(sumSq)
+	for i, v := range vec {
+		out[i] = float32(float64(v) * invNorm)
+	}
+	return out
+}
+
+// L2DistanceToCosineSimilarity converts sqlite-vec's default L2 (Euclidean)
+// distance between unit-normalized vectors into cosine similarity in [0, 1].
+// For unit vectors u, v: ||u - v||_2^2 = 2 * (1 - cos(u, v)) => cos(u, v) = 1 - d^2 / 2.
+func L2DistanceToCosineSimilarity(distance float64) float64 {
+	if math.IsNaN(distance) || math.IsInf(distance, 0) {
+		return 0.0
+	}
+	sim := 1.0 - (distance*distance)/2.0
+	if sim < 0.0 {
+		return 0.0
+	}
+	if sim > 1.0 {
+		return 1.0
+	}
+	return sim
+}
+
 func serializeFloat32(vec []float32) []byte {
 	buf := make([]byte, len(vec)*4)
 	for i, v := range vec {
@@ -314,7 +353,7 @@ func (d *Database) SearchVector(queryVector []float32, limit int) ([]SearchResul
 		return []SearchResult{}, nil
 	}
 
-	rawBytes := serializeFloat32(queryVector)
+	rawBytes := serializeFloat32(NormalizeL2(queryVector))
 
 	sqlStr := `SELECT w.page_id, w.v, w.l, COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.cat, ''), COALESCE(w.mark, ''), COALESCE(w.stem, ''), COALESCE(w.from_v, ''), COALESCE(w.tengwar, ''), COALESCE(w.orthography, ''), w.parent_page_id, COALESCE(w.notes_clean, ''), COALESCE(w.notes_raw, ''), v.distance
               FROM word_vectors v
@@ -324,7 +363,7 @@ func (d *Database) SearchVector(queryVector []float32, limit int) ([]SearchResul
 
 	rows, err := d.db.Query(sqlStr, rawBytes, limit)
 	if err != nil {
-		return []SearchResult{}, nil
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -347,17 +386,9 @@ func (d *Database) SearchVector(queryVector []float32, limit int) ([]SearchResul
 			entry.ParentPageID = &parentID.Int64
 		}
 
-		// Clamp similarity score between 0.0 and 1.0
-		similarity := 1.0 - distance
-		if similarity < 0.0 {
-			similarity = 0.0
-		} else if similarity > 1.0 {
-			similarity = 1.0
-		}
-
 		results = append(results, SearchResult{
 			Entry: entry,
-			Score: similarity,
+			Score: L2DistanceToCosineSimilarity(distance),
 		})
 	}
 

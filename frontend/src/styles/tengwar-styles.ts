@@ -39,7 +39,7 @@ export const tengwarStyles = css`
 
   .tengwar-text, .tengwar {
     font-family: "Tengwar Annatar", "Tengwar Eldamar", "Tengwar Parmaite", sans-serif;
-    color: var(--eldamo-gold-bright, #f0d193);
+    color: var(--eldamo-gold-bright);
     line-height: 1.2;
   }
 `;

@@ -1,12 +1,75 @@
 package app
 
 import (
-	"eldamo-app/internal/db"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"eldamo-app/internal/db"
 )
+
+func TestDefaultGeminiModel(t *testing.T) {
+	const want = "gemini-helium"
+	if DefaultGeminiModel != want {
+		t.Errorf("DefaultGeminiModel = %q, want %q", DefaultGeminiModel, want)
+	}
+}
+
+func TestTruncateNotes(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		maxChars int
+		want     string
+	}{
+		{
+			name:     "empty_string",
+			input:    "",
+			maxChars: 10,
+			want:     "",
+		},
+		{
+			name:     "short_string_unchanged",
+			input:    "Quenya star",
+			maxChars: 50,
+			want:     "Quenya star",
+		},
+		{
+			name:     "exact_boundary_unchanged",
+			input:    "calë / Adûnaic",
+			maxChars: utf8.RuneCountInString("calë / Adûnaic"),
+			want:     "calë / Adûnaic",
+		},
+		{
+			name:     "multibyte_elvish_truncated_safely",
+			input:    "calë / Adûnaic — √KAL light",
+			maxChars: 10,
+			want:     "calë / Adû...",
+		},
+		{
+			name:     "zero_max_chars",
+			input:    "elen",
+			maxChars: 0,
+			want:     "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := truncateNotes(tc.input, tc.maxChars)
+			if !utf8.ValidString(got) {
+				t.Errorf("truncateNotes(%q, %d) produced invalid UTF-8: %q", tc.input, tc.maxChars, got)
+			}
+			if got != tc.want {
+				t.Errorf("truncateNotes(%q, %d) = %q, want %q", tc.input, tc.maxChars, got, tc.want)
+			}
+		})
+	}
+}
 
 func TestGeminiModelPersistence(t *testing.T) {
 	t.Setenv("ELDAMO_CONFIG_DIR", t.TempDir())
@@ -111,6 +174,42 @@ func TestFetchEmbeddingUsesHeaderNotQueryKey(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), testKey) {
 		t.Errorf("fetchEmbeddingWithRetry error leaked API key: %q", err.Error())
+	}
+}
+
+func TestFetchEmbeddingNormalizesToUnitLength(t *testing.T) {
+	const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent"
+	// Build a 768-dim vector with non-unit L2 norm (all 2.0 => norm = sqrt(768*4) ≈ 55.43)
+	vals := make([]string, 768)
+	for i := range vals {
+		vals[i] = "2.0"
+	}
+	body := fmt.Sprintf(`{"embedding":{"values":[%s]}}`, strings.Join(vals, ","))
+
+	client := &http.Client{
+		Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		}),
+	}
+
+	vec, err := fetchEmbeddingWithRetry(client, endpoint, "test-key", "starfish")
+	if err != nil {
+		t.Fatalf("fetchEmbeddingWithRetry failed: %v", err)
+	}
+	if len(vec) != 768 {
+		t.Fatalf("len(vec) = %d, want 768", len(vec))
+	}
+	var sumSq float64
+	for _, v := range vec {
+		sumSq += float64(v) * float64(v)
+	}
+	norm := math.Sqrt(sumSq)
+	if math.Abs(norm-1.0) > 1e-4 {
+		t.Fatalf("L2 norm = %.6f, want 1.0", norm)
 	}
 }
 

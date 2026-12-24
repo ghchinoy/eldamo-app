@@ -1,5 +1,10 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-link";
+import "@ghchinoy/lustrous-lit/components/lustrous-progress-bar";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import { invokeApi } from "../api";
 
 @customElement("eldamo-status-footer")
@@ -20,7 +25,7 @@ export class StatusFooter extends LitElement {
     try {
       this.version = await invokeApi<string>("get_app_version");
     } catch {
-      this.version = "0.1.5";
+      this.version = "0.2.0";
     }
   }
 
@@ -28,49 +33,36 @@ export class StatusFooter extends LitElement {
     :host {
       display: block;
       margin-top: auto;
-      background-color: var(--eldamo-surface);
-      border-top: 1px solid var(--eldamo-surface-border);
-      padding: 0.4rem 1.5rem;
-      font-size: 0.8rem;
-      color: var(--eldamo-text-secondary);
-      box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+      background-color: var(--lustrous-color-surface);
+      border-top: 1px solid var(--lustrous-color-outline-variant);
+      padding-block: var(--lustrous-space-s);
+      padding-inline: var(--lustrous-space-xl);
+      color: var(--lustrous-color-on-surface-variant);
     }
 
-    .footer-content {
+    .footer-inner {
       max-width: 1000px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-
-    .status-group {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
+      margin-inline: auto;
     }
 
     .dot {
       width: 8px;
       height: 8px;
-      border-radius: 50%;
+      border-radius: var(--lustrous-radius-full);
       display: inline-block;
+      flex-shrink: 0;
     }
 
-    .dot.green {
-      background-color: #22c55e;
-      box-shadow: 0 0 6px #22c55e;
+    .dot-ready {
+      background-color: var(--lustrous-color-positive);
     }
 
-    .dot.red {
-      background-color: #ef4444;
-      box-shadow: 0 0 6px #ef4444;
+    .dot-missing {
+      background-color: var(--lustrous-color-error);
     }
 
-    .dot.orange {
-      background-color: #f59e0b;
-      box-shadow: 0 0 6px #f59e0b;
+    .dot-busy {
+      background-color: var(--lustrous-color-warning);
       animation: pulse 1.2s infinite;
     }
 
@@ -80,57 +72,25 @@ export class StatusFooter extends LitElement {
       100% { opacity: 0.4; }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .dot-busy {
+        animation: none;
+      }
+    }
+
     .progress-bar-inline {
       flex: 1;
       max-width: 300px;
     }
 
-    .action-link {
-      background: transparent;
-      border: none;
-      padding: 0;
-      font-family: inherit;
-      font-size: inherit;
+    .status-label {
       color: var(--eldamo-gold-bright);
-      cursor: pointer;
-      text-decoration: underline;
     }
 
-    .action-link:hover {
-      color: var(--eldamo-accent);
-    }
-
-    .action-link:focus-visible {
-      outline: 2px solid var(--eldamo-gold-bright);
-      outline-offset: 2px;
-      border-radius: 3px;
-    }
-
-    .right-group {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .mode-pill {
-      background: transparent;
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 999px;
-      padding: 0.12rem 0.55rem;
-      font-family: inherit;
-      font-size: 0.72rem;
-      color: var(--eldamo-text-secondary);
-      cursor: pointer;
-    }
-
-    .mode-pill:hover {
-      border-color: var(--eldamo-gold-bright);
-      color: var(--eldamo-text-primary);
-    }
-
-    .mode-pill:focus-visible {
-      outline: 2px solid var(--eldamo-gold-bright);
-      outline-offset: 2px;
+    @media (forced-colors: active) {
+      .dot {
+        border: 1px solid CanvasText;
+      }
     }
   `;
 
@@ -143,48 +103,58 @@ export class StatusFooter extends LitElement {
   }
 
   render() {
-    const hasVectors = Boolean(this.embeddingModel && this.embeddingModel !== "none");
+    const modeLabel = !this.aiEnabled
+      ? "Offline / Non-AI"
+      : this.hasApiKey
+      ? "AI Ready"
+      : "Offline · AI Opt-In";
+
     return html`
-      <div class="footer-content">
+      <div class="footer-inner">
         ${this.inProgress
           ? html`
-              <div class="status-group" style="width: 100%;">
-                <span class="dot orange"></span>
-                <span style="font-weight: 600; color: var(--eldamo-gold);">${this.statusText || "Processing database..."}</span>
-                <sl-progress-bar class="progress-bar-inline" value=${this.progressPercent}></sl-progress-bar>
-              </div>
+              <lustrous-flex align="center" gap="m" width="full">
+                <span class="dot dot-busy" aria-hidden="true"></span>
+                <lustrous-text class="status-label" variant="body-small-emphasized">
+                  ${this.statusText || "Processing database..."}
+                </lustrous-text>
+                <lustrous-progress-bar
+                  class="progress-bar-inline"
+                  value=${this.progressPercent}
+                  label="Database operation progress"
+                ></lustrous-progress-bar>
+              </lustrous-flex>
             `
           : html`
-              <div class="status-group">
-                ${this.dbExists
-                  ? html`
-                      <span class="dot green"></span>
-                      <span>
-                        <strong>Eldamo DB Active:</strong> ${this.wordCount.toLocaleString()} words
-                        ${hasVectors ? ` (FTS5 + ${this.embeddingModel})` : " (Offline FTS5 · Non-AI)"}
-                      </span>
-                    `
-                  : html`
-                      <span class="dot red"></span>
-                      <span>
-                        <strong>No Database Loaded:</strong> Search is currently inactive.
-                        <button type="button" class="action-link" @click=${this.handleOpenSettings}>Install Database</button>
-                      </span>
-                    `}
-              </div>
+              <lustrous-flex align="center" justify="space-between" gap="l" wrap="wrap">
+                <lustrous-flex align="center" gap="s">
+                  ${this.dbExists
+                    ? html`
+                        <span class="dot dot-ready" aria-hidden="true"></span>
+                        <lustrous-text variant="body-small" muted>
+                          <strong>Eldamo DB Active:</strong> ${this.wordCount.toLocaleString()} words
+                        </lustrous-text>
+                      `
+                    : html`
+                        <span class="dot dot-missing" aria-hidden="true"></span>
+                        <lustrous-text variant="body-small" muted>
+                          <strong>No Database Loaded:</strong> Search is currently inactive.
+                        </lustrous-text>
+                        <lustrous-link variant="primary" underline="always" @click=${this.handleOpenSettings}>
+                          Install Database
+                        </lustrous-link>
+                      `}
+                </lustrous-flex>
 
-              <div class="right-group">
-                <button type="button" class="mode-pill" @click=${this.handleOpenAISettings}>
-                  ${!this.aiEnabled
-                    ? "Offline / Non-AI"
-                    : this.hasApiKey
-                    ? "AI Ready (Key Set)"
-                    : "Offline · AI Opt-In"}
-                </button>
-                <div>
-                  Eldamo App v${this.version || "0.1.5"}
-                </div>
-              </div>
+                <lustrous-flex align="center" gap="m">
+                  <lustrous-button variant="outline" size="xs" shape="pill" @click=${this.handleOpenAISettings}>
+                    ${modeLabel}
+                  </lustrous-button>
+                  <lustrous-text variant="caption" muted>
+                    Eldamo App v${this.version || "0.2.0"}
+                  </lustrous-text>
+                </lustrous-flex>
+              </lustrous-flex>
             `}
       </div>
     `;

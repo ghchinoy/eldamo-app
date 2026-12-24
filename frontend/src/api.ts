@@ -5,6 +5,14 @@ export const isWails = () =>
   typeof window !== "undefined" &&
   Boolean((window as any).go?.app?.App || (window as any).go?.main?.App);
 
+export interface FullEntryDetail {
+  entry: WordEntry;
+  refs: Array<{ source: string; v: string; gloss: string }>;
+  derivations: Array<{ source_v: string; source_lang?: string; ref_source?: string; resolved_page_id?: number }>;
+  cognates: Array<{ cognate_v: string; cognate_lang?: string; ref_source?: string; resolved_page_id?: number }>;
+  children: Array<WordEntry>;
+}
+
 export interface Category {
   id: string;
   group_id: string;
@@ -34,8 +42,24 @@ export interface BrowseResult {
 
 export interface NotificationEvent {
   level: "info" | "warning" | "error";
+  category?: string;
   message: string;
   timestamp: string;
+}
+
+export interface DiagnosticsBundle {
+  app_version: string;
+  os: string;
+  arch: string;
+  generated_at: string;
+  log_path: string;
+  log_level: string;
+  db_info: DBInfo;
+  gemini_model: string;
+  api_key_installed: boolean;
+  history: NotificationEvent[];
+  recent_logs: string[];
+  report: string;
 }
 
 export function onAppNotification(callback: (event: NotificationEvent) => void): () => void {
@@ -43,6 +67,15 @@ export function onAppNotification(callback: (event: NotificationEvent) => void):
   if (win.runtime?.EventsOn) {
     win.runtime.EventsOn("app_notification", callback);
     return () => win.runtime?.EventsOff("app_notification", callback);
+  }
+  return () => {};
+}
+
+export function onAppActivity(callback: (event: NotificationEvent) => void): () => void {
+  const win = window as any;
+  if (win.runtime?.EventsOn) {
+    win.runtime.EventsOn("app_activity", callback);
+    return () => win.runtime?.EventsOff("app_activity", callback);
   }
   return () => {};
 }
@@ -90,6 +123,15 @@ export function onOpenConfig(callback: () => void): () => void {
   if (win.runtime?.EventsOn) {
     win.runtime.EventsOn("menu_open_config", callback);
     return () => win.runtime?.EventsOff("menu_open_config", callback);
+  }
+  return () => {};
+}
+
+export function onOpenNotifications(callback: () => void): () => void {
+  const win = window as any;
+  if (win.runtime?.EventsOn) {
+    win.runtime.EventsOn("menu_open_notifications", callback);
+    return () => win.runtime?.EventsOff("menu_open_notifications", callback);
   }
   return () => {};
 }
@@ -159,6 +201,15 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     }
     if (cmd === "ask_assistant") {
       return (await app.AskAssistant(args?.prompt)) as T;
+    }
+    if (cmd === "get_notification_history") {
+      return (await app.GetNotificationHistory()) as T;
+    }
+    if (cmd === "clear_notification_history") {
+      return (await app.ClearNotificationHistory()) as T;
+    }
+    if (cmd === "export_diagnostics") {
+      return (await app.ExportDiagnostics()) as T;
     }
   }
 
@@ -257,7 +308,7 @@ export async function loadGeminiModel(): Promise<string> {
       // ignore
     }
   }
-  return model || "gemini-3.5-flash-lite";
+  return model || "gemini-helium";
 }
 
 function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
@@ -301,20 +352,57 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     return {
       exists: true,
       path: "dist/eldamo.db",
-      word_count: 35900,
+      word_count: 35994,
       language_count: 48,
       embedding_model: "gemini-embedding-2",
       size_bytes: 157286400,
-      dataset_version: "0.8.13",
+      dataset_version: "0.8.14",
       dataset_sha256: "4e561d4dfc15919d300adcb3ef8cb93298cb0b6fe0291f8fd1bef93abeea7979",
-      built_at: "2026-07-22T15:13:45Z",
+      built_at: "2026-12-24T15:13:45Z",
     } as unknown as T;
   }
   if (cmd === "get_app_version") {
-    return "0.1.5" as unknown as T;
+    return "0.2.0" as unknown as T;
   }
   if (cmd === "get_gemini_model") {
-    return "gemini-3.5-flash-lite" as unknown as T;
+    return "gemini-helium" as unknown as T;
+  }
+  if (cmd === "get_notification_history") {
+    return [
+      {
+        level: "info",
+        category: "database",
+        message: "Loaded Eldamo database (35,994 words, dataset v0.8.14)",
+        timestamp: "12:00:00",
+      },
+    ] as unknown as T;
+  }
+  if (cmd === "clear_notification_history") {
+    return undefined as unknown as T;
+  }
+  if (cmd === "export_diagnostics") {
+    return {
+      app_version: getMockResponse<string>("get_app_version"),
+      os: "web",
+      arch: "dev",
+      generated_at: new Date().toISOString(),
+      log_path: "(web dev mode)",
+      log_level: "info",
+      db_info: {
+        exists: true,
+        path: "dist/eldamo.db",
+        word_count: 35994,
+        language_count: 48,
+        embedding_model: "gemini-embedding-2",
+        size_bytes: 157286400,
+        dataset_version: "0.8.14",
+      },
+      gemini_model: "gemini-helium",
+      api_key_installed: false,
+      history: [],
+      recent_logs: [],
+      report: "Eldamo Desktop Diagnostics (Web Dev Mode)",
+    } as unknown as T;
   }
   if (cmd === "get_languages") {
     return [
@@ -379,7 +467,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
           from_v: "EL",
           tengwar: "",
           orthography: "elen",
-          notes_clean: "Quenya word for star derived from root EL.",
+          notes_clean: "Quenya word for star, derived from Primitive Elvish *elēnā under the root √EL. Famous from the greeting Elen síla lúmenn' omentielvo.",
           notes_raw: "<p>Quenya word for star derived from root EL.</p>",
         },
         score: 1.0,
@@ -387,20 +475,56 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       {
         entry: {
           page_id: 2800476029,
-          v: "calë",
+          v: "êl",
+          l: "s",
+          speech: "n",
+          gloss: "star",
+          cat: "PW_ST",
+          mark: "",
+          stem: "el-",
+          from_v: "EL",
+          tengwar: "",
+          orthography: "êl",
+          notes_clean: "Sindarin word for star, plural elin, cognate with Quenya elen and used in compounds such as Elbereth and Elrond.",
+          notes_raw: "",
+        },
+        score: 0.94,
+      },
+      {
+        entry: {
+          page_id: 2800476030,
+          v: "gil",
+          l: "s",
+          speech: "n",
+          gloss: "star, bright spark",
+          cat: "PW_ST",
+          mark: "",
+          stem: "gil-",
+          from_v: "GIL",
+          tengwar: "",
+          orthography: "gil",
+          notes_clean: "Sindarin poetic word for star or silver spark, appearing in Gil-galad ('Star of Radiance') and Gilthoniel.",
+          notes_raw: "",
+        },
+        score: 0.91,
+      },
+      {
+        entry: {
+          page_id: 2800476031,
+          v: "tinwë",
           l: "q",
           speech: "n",
-          gloss: "light",
-          cat: "PW_LT",
+          gloss: "spark, gleam, small star",
+          cat: "PW_ST",
           mark: "",
-          stem: "cal-",
-          from_v: "KAL",
+          stem: "tinw-",
+          from_v: "TIN",
           tengwar: "",
-          orthography: "calë",
-          notes_clean: "Quenya word for light or brightness.",
-          notes_raw: "<p>Quenya word for light or brightness.</p>",
+          orthography: "tinwë",
+          notes_clean: "Quenya noun meaning spark or glint of starlight, derived from √TIN 'sparkle, emit slender silver beams'.",
+          notes_raw: "",
         },
-        score: 0.85,
+        score: 0.87,
       },
     ] as unknown as T;
   }
@@ -418,13 +542,50 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
         from_v: "EL",
         tengwar: "",
         orthography: "elen",
-        notes_clean: "Quenya word for star derived from root EL.",
+        notes_clean: "Quenya word for star, derived from Primitive Elvish *elēnā under the root √EL. Famous from Frodo's greeting Elen síla lúmenn' omentielvo ('a star shines on the hour of our meeting').",
         notes_raw: "<p>Quenya word for star derived from root EL.</p>",
       },
-      refs: [{ source: "PE17/067", v: "elen", gloss: "star" }],
-      derivations: [{ source_v: "EL", source_lang: "p", ref_source: "PE17/067" }],
-      cognates: [{ cognate_v: "êl", cognate_lang: "s", ref_source: "PE17/067" }],
-      children: [],
+      refs: [
+        { source: "LotR/0080", v: "elen", gloss: "star" },
+        { source: "PE17/067", v: "elen", gloss: "star" },
+        { source: "PE17/152", v: "eleni", gloss: "stars (pl.)" },
+        { source: "WJ/362", v: "elen", gloss: "star" },
+        { source: "Let/382", v: "elen", gloss: "star" },
+      ],
+      derivations: [{ source_v: "EL", source_lang: "p", ref_source: "WJ/362" }],
+      cognates: [{ cognate_v: "êl", cognate_lang: "s", ref_source: "WJ/362" }],
+      children: [
+        {
+          page_id: 2800476040,
+          v: "elenath",
+          l: "s",
+          speech: "n",
+          gloss: "all the stars, starry host",
+          cat: "PW_ST",
+          mark: "",
+          stem: "",
+          from_v: "EL",
+          tengwar: "",
+          orthography: "elenath",
+          notes_clean: "",
+          notes_raw: "",
+        },
+        {
+          page_id: 2800476041,
+          v: "elendil",
+          l: "q",
+          speech: "n",
+          gloss: "star-lover, Elf-friend",
+          cat: "PW_ST",
+          mark: "",
+          stem: "",
+          from_v: "EL",
+          tengwar: "",
+          orthography: "elendil",
+          notes_clean: "",
+          notes_raw: "",
+        },
+      ],
     } as unknown as T;
   }
   return [] as unknown as T;

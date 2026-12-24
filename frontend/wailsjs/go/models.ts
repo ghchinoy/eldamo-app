@@ -32,6 +32,76 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class NotificationEvent {
+	    level: string;
+	    category?: string;
+	    message: string;
+	    timestamp: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new NotificationEvent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.level = source["level"];
+	        this.category = source["category"];
+	        this.message = source["message"];
+	        this.timestamp = source["timestamp"];
+	    }
+	}
+	export class DiagnosticsBundle {
+	    app_version: string;
+	    os: string;
+	    arch: string;
+	    generated_at: string;
+	    log_path: string;
+	    log_level: string;
+	    db_info: db.DBInfo;
+	    gemini_model: string;
+	    api_key_installed: boolean;
+	    history: NotificationEvent[];
+	    recent_logs: string[];
+	    report: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiagnosticsBundle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.app_version = source["app_version"];
+	        this.os = source["os"];
+	        this.arch = source["arch"];
+	        this.generated_at = source["generated_at"];
+	        this.log_path = source["log_path"];
+	        this.log_level = source["log_level"];
+	        this.db_info = this.convertValues(source["db_info"], db.DBInfo);
+	        this.gemini_model = source["gemini_model"];
+	        this.api_key_installed = source["api_key_installed"];
+	        this.history = this.convertValues(source["history"], NotificationEvent);
+	        this.recent_logs = source["recent_logs"];
+	        this.report = source["report"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
 }
 

@@ -1,16 +1,27 @@
 import { LitElement, html, css } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { LustrousShortcutController } from "@ghchinoy/lustrous-lit/theme";
+import "@ghchinoy/lustrous-lit/components/lustrous-banner";
+import "@ghchinoy/lustrous-lit/components/lustrous-box";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-flex";
+import "@ghchinoy/lustrous-lit/components/lustrous-spinner";
+import "@ghchinoy/lustrous-lit/components/lustrous-text";
+import { showSnack } from "@ghchinoy/lustrous-lit/components/lustrous-snackbar";
 import {
   invokeApi,
   onDBProgress,
   onAppNotification,
+  onAppActivity,
   onOpenAbout,
   onOpenConfig,
+  onOpenNotifications,
   loadAIEnabled,
   loadApiKey,
   hasVectorEmbeddings,
   BrowseResult,
   DBInfo,
+  FullEntryDetail,
   ProgressEvent,
   NotificationEvent,
   CategoryGroup,
@@ -19,6 +30,7 @@ import {
 import "./header";
 import "./sidebar";
 import "./right-rail";
+import "./notification-drawer";
 import { addRecentEntry, EldamoSidebar } from "./sidebar";
 import "./search-bar";
 import "./browse-bar";
@@ -28,13 +40,10 @@ import "./transliterator-bar";
 import "./chat-bar";
 import "./settings-view";
 import "./result-card";
-import "./entry-detail-modal";
-import "./settings-modal";
 import "./about-modal";
 import "./welcome-modal";
 import "./status-footer";
 import { SearchResult, WordEntry } from "./result-card";
-import { FullEntryDetail } from "./entry-detail-modal";
 
 @customElement("eldamo-app")
 export class EldamoApp extends LitElement {
@@ -47,7 +56,10 @@ export class EldamoApp extends LitElement {
   @state() private currentQuery = "star";
   @state() private searchLang = "";
   @state() private searchMode: "fts" | "vector" = "fts";
-  @state() private minSimilarity = 0.65;
+  @state() private minSimilarity = 0.45;
+  private lastVectorQuery = "";
+  private lastVectorLimit = 0;
+  private lastVectorRawResults: SearchResult[] = [];
 
   // Browse state
   @state() private browseEntries: WordEntry[] = [];
@@ -64,6 +76,9 @@ export class EldamoApp extends LitElement {
 
   // Concordance state
   @state() private sourcesList: SourceMeta[] = [];
+  @state() private concordanceMode: "root" | "source" = "root";
+  @state() private concordanceRoot = "KAL";
+  @state() private concordanceSource = "PE17";
   @state() private concordanceEntries: WordEntry[] = [];
 
   // Common & DB state
@@ -71,6 +86,9 @@ export class EldamoApp extends LitElement {
   @state() private selectedDetail: FullEntryDetail | null = null;
   @state() private railOpen = false;
   @state() private detailLoading = false;
+  @state() private notificationsOpen = false;
+  @state() private notificationEvents: NotificationEvent[] = [];
+  @state() private hasUnreadNotifications = false;
   @state() private aboutOpen = false;
   @state() private welcomeOpen = false;
   @state() private loading = false;
@@ -93,127 +111,141 @@ export class EldamoApp extends LitElement {
 
   private unbindProgress: (() => void) | null = null;
   private unbindNotification: (() => void) | null = null;
+  private unbindActivity: (() => void) | null = null;
   private unbindOpenAbout: (() => void) | null = null;
   private unbindOpenConfig: (() => void) | null = null;
-  private handleGlobalKeyDown: ((e: KeyboardEvent) => void) | null = null;
+  private unbindOpenNotifications: (() => void) | null = null;
   private searchSeq = 0;
   private browseSeq = 0;
   private domainSeq = 0;
   private concordanceSeq = 0;
   private detailSeq = 0;
 
+  protected readonly toggleSidebarShortcut = new LustrousShortcutController(this, {
+    id: "eldamo.toggleSidebar",
+    keys: "Mod+B",
+    onTrigger: () => this.handleToggleSidebar(),
+  });
+
+  protected readonly openSettingsShortcut = new LustrousShortcutController(this, {
+    id: "eldamo.openSettings",
+    keys: "Mod+,",
+    onTrigger: () => {
+      this.viewMode = "settings";
+    },
+  });
+
+  protected readonly toggleNotificationsShortcut = new LustrousShortcutController(this, {
+    id: "eldamo.toggleNotifications",
+    keys: "Mod+Shift+L",
+    onTrigger: () => this.handleToggleNotifications(),
+  });
+
   static styles = css`
     :host {
       display: block;
       height: 100vh;
       overflow: hidden;
+      background-color: var(--lustrous-color-background);
+      color: var(--lustrous-color-on-background);
     }
 
-    .app-grid {
-      display: grid;
-      grid-template-columns: 264px 1fr auto;
+    .app-shell {
+      display: flex;
       height: 100vh;
       overflow: hidden;
-      position: relative;
-    }
-
-    .app-grid.sidebar-collapsed {
-      grid-template-columns: 1fr auto;
     }
 
     .sidebar-column {
       height: 100%;
-      overflow: hidden;
-      z-index: 50;
+      flex-shrink: 0;
     }
 
-    .app-grid.sidebar-collapsed .sidebar-column {
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: 264px;
-      transform: translateX(-100%);
-      transition: transform 0.18s ease;
-      pointer-events: none;
-      visibility: hidden;
+    .sidebar-column.hidden {
+      display: none;
     }
 
     .main-column {
       display: flex;
       flex-direction: column;
+      flex: 1;
+      min-width: 0;
       height: 100vh;
       overflow: hidden;
     }
 
     .main-scroll {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
       max-width: 1000px;
       width: 100%;
-      margin: 0 auto;
-      padding: 1.5rem 1.5rem 4rem 1.5rem;
+      margin-inline: auto;
+      padding-block: var(--lustrous-space-2xl) var(--lustrous-space-4xl);
+      padding-inline: var(--lustrous-space-2xl);
       box-sizing: border-box;
+    }
+
+    .main-scroll.chat-mode {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding-block: var(--lustrous-space-l);
+      padding-inline: var(--lustrous-space-2xl);
+    }
+
+    .main-scroll.chat-mode main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .main-scroll.chat-mode eldamo-chat-bar {
+      flex: 1;
+      min-height: 0;
     }
 
     .sticky-top {
       position: sticky;
       top: 0;
       z-index: 40;
-      background-color: var(--eldamo-bg);
-      padding-top: 0.5rem;
-      padding-bottom: 0.5rem;
-      border-bottom: 1px solid var(--eldamo-surface-border);
-      margin-bottom: 1.5rem;
+      background-color: var(--lustrous-color-background);
+      padding-block: var(--lustrous-space-s);
+      border-bottom: 1px solid var(--lustrous-color-outline-variant);
+      margin-bottom: var(--lustrous-space-2xl);
     }
 
-    .db-alert {
-      margin-bottom: 1.5rem;
+    .db-banner {
+      display: block;
+      margin-bottom: var(--lustrous-space-2xl);
     }
 
-    sl-alert.db-alert::part(base) {
-      background-color: var(--md-sys-color-surface-container-high, #242634);
-      border: 1px solid #EAB308;
-      color: var(--eldamo-text-primary);
-      border-radius: 10px;
-    }
-
-    sl-alert.db-alert::part(icon) {
-      color: #FACC15;
-    }
-
-    sl-alert.db-alert strong {
-      color: #FACC15;
-    }
-
-    sl-alert.db-alert sl-button {
-      color: var(--eldamo-gold-bright) !important;
-      font-weight: 700;
-      text-decoration: underline;
+    .loader-center {
+      display: flex;
+      justify-content: center;
+      padding-block: var(--lustrous-space-3xl);
     }
 
     .results-grid {
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
+      gap: var(--lustrous-space-m);
     }
 
     .no-results {
       text-align: center;
-      padding: 3rem;
-      color: var(--eldamo-text-secondary);
-      background-color: var(--eldamo-surface);
-      border-radius: 8px;
-      border: 1px solid var(--eldamo-surface-border);
+      padding: var(--lustrous-space-4xl);
+      background-color: var(--lustrous-color-surface);
+      border-radius: var(--lustrous-radius-m);
+      border: 1px solid var(--lustrous-color-outline-variant);
     }
   `;
 
   async firstUpdated() {
-    // Load Offline/AI boundary preference & API key presence
     this.aiEnabled = loadAIEnabled();
     this.hasApiKey = Boolean((await loadApiKey()).trim());
 
-    // Show welcome modal if not explicitly hidden
     try {
       if (localStorage.getItem("eldamo_hide_welcome") !== "true") {
         this.welcomeOpen = true;
@@ -226,12 +258,12 @@ export class EldamoApp extends LitElement {
     await this.loadLanguages();
     await this.loadCategories();
     await this.loadSources();
+    await this.loadNotificationHistory();
 
     if (this.dbInfo.exists) {
       this.executeSearch(this.currentQuery, "", "fts");
     }
 
-    // Subscribe to Wails backend streaming progress events
     this.unbindProgress = onDBProgress((evt: ProgressEvent) => {
       this.inProgress = !evt.completed && evt.stage !== "error";
       this.progressPercent = evt.percent;
@@ -250,12 +282,15 @@ export class EldamoApp extends LitElement {
       }
     });
 
-    // Subscribe to Wails backend notification events
     this.unbindNotification = onAppNotification((evt: NotificationEvent) => {
       this.showToast(evt.level, evt.message);
+      this.prependNotificationEvent(evt);
     });
 
-    // Subscribe to menu trigger events
+    this.unbindActivity = onAppActivity((evt: NotificationEvent) => {
+      this.prependNotificationEvent(evt);
+    });
+
     this.unbindOpenAbout = onOpenAbout(() => {
       this.aboutOpen = true;
     });
@@ -264,50 +299,56 @@ export class EldamoApp extends LitElement {
       this.viewMode = "settings";
     });
 
-    this.handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        this.handleToggleSidebar();
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
-        e.preventDefault();
-        this.viewMode = "settings";
-      }
-    };
-    window.addEventListener("keydown", this.handleGlobalKeyDown);
+    this.unbindOpenNotifications = onOpenNotifications(() => {
+      this.openNotificationsDrawer();
+    });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this.unbindProgress) {
-      this.unbindProgress();
+    if (this.unbindProgress) this.unbindProgress();
+    if (this.unbindNotification) this.unbindNotification();
+    if (this.unbindActivity) this.unbindActivity();
+    if (this.unbindOpenAbout) this.unbindOpenAbout();
+    if (this.unbindOpenConfig) this.unbindOpenConfig();
+    if (this.unbindOpenNotifications) this.unbindOpenNotifications();
+  }
+
+  private async loadNotificationHistory() {
+    try {
+      const history = await invokeApi<NotificationEvent[]>("get_notification_history");
+      this.notificationEvents = Array.isArray(history) ? history : [];
+    } catch (e) {
+      console.warn("Error loading notification history:", e);
     }
-    if (this.unbindNotification) {
-      this.unbindNotification();
+  }
+
+  private prependNotificationEvent(evt: NotificationEvent) {
+    this.notificationEvents = [evt, ...this.notificationEvents].slice(0, 50);
+    if (!this.notificationsOpen && (evt.level === "warning" || evt.level === "error")) {
+      this.hasUnreadNotifications = true;
     }
-    if (this.unbindOpenAbout) {
-      this.unbindOpenAbout();
-    }
-    if (this.unbindOpenConfig) {
-      this.unbindOpenConfig();
-    }
-    if (this.handleGlobalKeyDown) {
-      window.removeEventListener("keydown", this.handleGlobalKeyDown);
+  }
+
+  private openNotificationsDrawer() {
+    this.railOpen = false;
+    this.notificationsOpen = true;
+    this.hasUnreadNotifications = false;
+    this.loadNotificationHistory();
+  }
+
+  private handleToggleNotifications() {
+    if (this.notificationsOpen) {
+      this.notificationsOpen = false;
+    } else {
+      this.openNotificationsDrawer();
     }
   }
 
   private showToast(level: string, message: string) {
-    const alert = Object.assign(document.createElement("sl-alert"), {
-      variant: level === "error" ? "danger" : level === "warning" ? "warning" : "primary",
-      closable: true,
-      duration: 4500,
-    });
-    const icon = document.createElement("sl-icon");
-    icon.setAttribute("name", level === "error" ? "exclamation-octagon" : "exclamation-triangle");
-    icon.setAttribute("slot", "icon");
-    alert.append(icon, document.createTextNode(message));
-    document.body.append(alert);
-    (alert as any).toast();
+    const variant =
+      level === "error" ? "error" : level === "warning" ? "warning" : "positive";
+    showSnack(message, { variant, duration: 4500 });
   }
 
   private async fetchDBInfo() {
@@ -357,7 +398,7 @@ export class EldamoApp extends LitElement {
     }
   }
 
-  private handleModeChange(e: CustomEvent<{ mode: "search" | "browse" | "domain" | "concordance" }>) {
+  private handleModeChange(e: CustomEvent<{ mode: "search" | "browse" | "domain" | "concordance" | "transliterator" | "chat" | "settings" }>) {
     const mode = e.detail.mode;
     this.viewMode = mode;
     if (mode === "browse" && this.browseEntries.length === 0) {
@@ -371,9 +412,27 @@ export class EldamoApp extends LitElement {
 
   private handleConcordanceChange(e: CustomEvent) {
     const { mode, query } = e.detail;
+    this.concordanceMode = mode;
+    if (mode === "root") {
+      this.concordanceRoot = query;
+    } else {
+      this.concordanceSource = query;
+    }
     if (query) {
       this.executeConcordance(mode, query);
     }
+  }
+
+  private handleOpenConcordanceSource(e: CustomEvent<{ source: string }>) {
+    const source = e.detail?.source;
+    if (!source) return;
+    this.viewMode = "concordance";
+    this.concordanceMode = "source";
+    this.concordanceSource = source;
+    if (this.sourcesList.length === 0) {
+      this.loadSources();
+    }
+    this.executeConcordance("source", source);
   }
 
   private async executeConcordance(mode: "root" | "source", query: string) {
@@ -435,20 +494,42 @@ export class EldamoApp extends LitElement {
     this.executeSearch(query, lang, mode);
   }
 
+  private filterVectorResults(raw: SearchResult[], lang: string): SearchResult[] {
+    const langFiltered = lang ? raw.filter((r) => r.entry.l === lang) : raw;
+    // True cosine vector scores live in [0, 1]. If an API error caused a backend FTS BM25
+    // fallback (scores > 1.0), keep the fallback results rather than dropping them.
+    const isCosineScores = langFiltered.every((r) => r.score >= 0 && r.score <= 1.0001);
+    return isCosineScores
+      ? langFiltered.filter((r) => r.score >= this.minSimilarity)
+      : langFiltered;
+  }
+
   private async executeSearch(query: string, lang: string, mode: "fts" | "vector") {
     const seq = ++this.searchSeq;
-    if (!query.trim()) {
+    const trimmed = query.trim();
+    if (!trimmed) {
       this.searchResults = [];
       this.loading = false;
       return;
     }
 
+    const canRunVector = mode === "vector" && this.aiEnabled && this.hasApiKey && hasVectorEmbeddings(this.dbInfo);
+
+    if (canRunVector) {
+      const requestedLimit = lang ? 150 : 50;
+      if (this.lastVectorQuery === trimmed && this.lastVectorLimit >= requestedLimit && this.lastVectorRawResults.length > 0) {
+        this.searchResults = this.filterVectorResults(this.lastVectorRawResults, lang);
+        this.loading = false;
+        return;
+      }
+    }
+
     this.loading = true;
     this.searchResults = [];
     try {
-      if (mode === "fts") {
+      if (!canRunVector) {
         const res = await invokeApi<SearchResult[]>("search_fts", {
-          query: query,
+          query: trimmed,
           lang: lang || null,
           speech: null,
           limit: 30,
@@ -456,15 +537,17 @@ export class EldamoApp extends LitElement {
         if (seq !== this.searchSeq) return;
         this.searchResults = Array.isArray(res) ? res : [];
       } else {
+        const requestedLimit = lang ? 150 : 50;
         const rawResults = await invokeApi<SearchResult[]>("search_vector_query", {
-          query: query,
-          limit: 50,
+          query: trimmed,
+          limit: requestedLimit,
         });
         if (seq !== this.searchSeq) return;
-        // Filter vector search results by similarity threshold
-        this.searchResults = Array.isArray(rawResults)
-          ? rawResults.filter((r) => r.score >= this.minSimilarity)
-          : [];
+        const list = Array.isArray(rawResults) ? rawResults : [];
+        this.lastVectorQuery = trimmed;
+        this.lastVectorLimit = requestedLimit;
+        this.lastVectorRawResults = list;
+        this.searchResults = this.filterVectorResults(list, lang);
       }
       this.dbMissing = false;
     } catch (e: unknown) {
@@ -547,6 +630,7 @@ export class EldamoApp extends LitElement {
   private async handleSelectEntry(e: CustomEvent) {
     const { page_id } = e.detail;
     const seq = ++this.detailSeq;
+    this.notificationsOpen = false;
     this.detailLoading = true;
     this.railOpen = true;
     try {
@@ -573,7 +657,7 @@ export class EldamoApp extends LitElement {
   render() {
     const viewTitleMap: Record<string, string> = {
       search: "Lexicon Search",
-      browse: "Browse A-Z",
+      browse: "Browse A–Z",
       domain: "Semantic Domains",
       concordance: "Source Concordance",
       transliterator: "Tengwar Transliterator",
@@ -581,9 +665,15 @@ export class EldamoApp extends LitElement {
       settings: "Settings",
     };
 
+    const showStickyControls =
+      this.viewMode === "search" ||
+      this.viewMode === "browse" ||
+      this.viewMode === "domain" ||
+      this.viewMode === "concordance";
+
     return html`
-      <div class="app-grid ${this.sidebarCollapsed ? "sidebar-collapsed" : ""}">
-        <div class="sidebar-column">
+      <div class="app-shell">
+        <div class="sidebar-column ${this.sidebarCollapsed ? "hidden" : ""}">
           <eldamo-sidebar
             .viewMode=${this.viewMode}
             .collapsed=${this.sidebarCollapsed}
@@ -601,174 +691,231 @@ export class EldamoApp extends LitElement {
           <eldamo-header
             .viewTitle=${viewTitleMap[this.viewMode] || "Eldamo"}
             .sidebarCollapsed=${this.sidebarCollapsed}
+            .hasUnreadNotifications=${this.hasUnreadNotifications}
             @toggle-sidebar=${this.handleToggleSidebar}
+            @open-notifications=${this.handleToggleNotifications}
           ></eldamo-header>
 
-          <div class="main-scroll">
-            <div class="sticky-top">
-              ${this.viewMode === "search"
+          <div class="main-scroll ${this.viewMode === "chat" ? "chat-mode" : ""}">
+            ${showStickyControls
+              ? html`
+                  <div class="sticky-top">
+                    ${this.viewMode === "search"
+                      ? html`
+                          <eldamo-search-bar
+                            .query=${this.currentQuery}
+                            .selectedLanguage=${this.searchLang}
+                            .searchMode=${this.searchMode}
+                            .minSimilarity=${this.minSimilarity}
+                            .languages=${this.languages}
+                            .aiEnabled=${this.aiEnabled}
+                            .hasApiKey=${this.hasApiKey}
+                            .hasVectors=${hasVectorEmbeddings(this.dbInfo)}
+                            @search-change=${this.handleSearchChange}
+                            @open-ai-settings=${this.handleOpenAISettings}
+                            @open-db-settings=${this.handleOpenDBSettings}
+                          ></eldamo-search-bar>
+                        `
+                      : this.viewMode === "browse"
+                      ? html`
+                          <eldamo-browse-bar
+                            .selectedLetter=${this.browseLetter}
+                            .selectedLanguage=${this.browseLang}
+                            .currentPage=${this.browsePage}
+                            .totalCount=${this.browseTotal}
+                            .languages=${this.languages}
+                            @browse-change=${this.handleBrowseChange}
+                          ></eldamo-browse-bar>
+                        `
+                      : this.viewMode === "domain"
+                      ? html`
+                          <eldamo-domain-bar
+                            .categoryGroups=${this.categoryGroups}
+                            .selectedGroupID=${this.selectedGroupID}
+                            .selectedCategoryID=${this.selectedCategoryID}
+                            @domain-change=${this.handleDomainChange}
+                          ></eldamo-domain-bar>
+                        `
+                      : html`
+                          <eldamo-concordance-bar
+                            .sources=${this.sourcesList}
+                            .mode=${this.concordanceMode}
+                            .rootQuery=${this.concordanceRoot}
+                            .selectedSource=${this.concordanceSource}
+                            @concordance-change=${this.handleConcordanceChange}
+                          ></eldamo-concordance-bar>
+                        `}
+                  </div>
+                `
+              : ""}
+
+            ${this.dbMissing
+              ? html`
+                  <lustrous-banner
+                    class="db-banner"
+                    variant="warning"
+                    icon="warning"
+                    heading="Eldamo Database Not Found"
+                    description="Choose the compact offline/non-AI database (~15 MB), the full AI vector database (~114 MB), or build locally from XML."
+                    primary-action="Settings & DB"
+                    @lustrous-action=${this.handleOpenDBSettings}
+                  ></lustrous-banner>
+                `
+              : ""}
+
+            <main>
+              ${this.loading
                 ? html`
-                    <eldamo-search-bar
-                      .query=${this.currentQuery}
-                      .selectedLanguage=${this.searchLang}
-                      .searchMode=${this.searchMode}
-                      .minSimilarity=${this.minSimilarity}
-                      .languages=${this.languages}
-                      .aiEnabled=${this.aiEnabled}
-                      .hasApiKey=${this.hasApiKey}
-                      .hasVectors=${hasVectorEmbeddings(this.dbInfo)}
-                      @search-change=${this.handleSearchChange}
-                      @open-ai-settings=${this.handleOpenAISettings}
-                      @open-db-settings=${this.handleOpenDBSettings}
-                    ></eldamo-search-bar>
-                  `
-                : this.viewMode === "browse"
-                ? html`
-                    <eldamo-browse-bar
-                      .selectedLetter=${this.browseLetter}
-                      .selectedLanguage=${this.browseLang}
-                      .currentPage=${this.browsePage}
-                      .totalCount=${this.browseTotal}
-                      .languages=${this.languages}
-                      @browse-change=${this.handleBrowseChange}
-                    ></eldamo-browse-bar>
-                  `
-                : this.viewMode === "domain"
-                ? html`
-                    <eldamo-domain-bar
-                      .categoryGroups=${this.categoryGroups}
-                      .selectedGroupID=${this.selectedGroupID}
-                      .selectedCategoryID=${this.selectedCategoryID}
-                      @domain-change=${this.handleDomainChange}
-                    ></eldamo-domain-bar>
-                  `
-                : this.viewMode === "concordance"
-                ? html`
-                    <eldamo-concordance-bar
-                      .sources=${this.sourcesList}
-                      @concordance-change=${this.handleConcordanceChange}
-                    ></eldamo-concordance-bar>
+                    <div class="loader-center">
+                      <lustrous-spinner label="Loading lexicon results"></lustrous-spinner>
+                    </div>
                   `
                 : ""}
-            </div>
 
-      ${this.dbMissing
-        ? html`
-            <sl-alert variant="warning" open class="db-alert">
-              <sl-icon slot="icon" name="exclamation-triangle"></sl-icon>
-              <strong>Eldamo Database Not Found</strong><br />
-              The application requires a database file to search entries. Click
-              <sl-button variant="text" size="small" @click=${this.handleOpenDBSettings}>Settings &amp; DB</sl-button>
-              to download the compact offline/non-AI database (~15 MB), the full AI vector database (~114 MB), or build locally from XML.
-            </sl-alert>
-          `
-        : ""}
-
-      <main>
-        ${this.loading ? html`<sl-spinner style="font-size: 2rem; display: block; margin: 2rem auto;"></sl-spinner>` : ""}
-
-        ${!this.loading && this.viewMode === "search" && this.searchResults.length > 0
-          ? html`
-              <div class="results-grid">
-                ${this.searchResults.map(
-                  (r) => html`
-                    <eldamo-result-card
-                      .result=${r}
-                      .showScore=${this.searchMode === "vector"}
-                      @select-entry=${this.handleSelectEntry}
-                    ></eldamo-result-card>
+              ${!this.loading && this.viewMode === "search" && this.searchResults.length > 0
+                ? html`
+                    <div class="results-grid">
+                      ${this.searchResults.map(
+                        (r) => html`
+                          <eldamo-result-card
+                            .result=${r}
+                            .showScore=${this.searchMode === "vector" &&
+                            this.aiEnabled &&
+                            this.hasApiKey &&
+                            hasVectorEmbeddings(this.dbInfo) &&
+                            r.score <= 1.0001}
+                            @select-entry=${this.handleSelectEntry}
+                          ></eldamo-result-card>
+                        `
+                      )}
+                    </div>
                   `
-                )}
-              </div>
-            `
-          : ""}
+                : ""}
 
-        ${!this.loading && this.viewMode === "browse" && this.browseEntries.length > 0
-          ? html`
-              <div class="results-grid">
-                ${this.browseEntries.map(
-                  (entry) => html`
-                    <eldamo-result-card
-                      .result=${{ entry, score: 0 }}
-                      .showScore=${false}
-                      @select-entry=${this.handleSelectEntry}
-                    ></eldamo-result-card>
+              ${!this.loading && this.viewMode === "browse" && this.browseEntries.length > 0
+                ? html`
+                    <div class="results-grid">
+                      ${this.browseEntries.map(
+                        (entry) => html`
+                          <eldamo-result-card
+                            .result=${{ entry, score: 0 }}
+                            .showScore=${false}
+                            @select-entry=${this.handleSelectEntry}
+                          ></eldamo-result-card>
+                        `
+                      )}
+                    </div>
                   `
-                )}
-              </div>
-            `
-          : ""}
+                : ""}
 
-        ${!this.loading && this.viewMode === "domain" && this.domainEntries.length > 0
-          ? html`
-              <div class="results-grid">
-                ${this.domainEntries.map(
-                  (entry) => html`
-                    <eldamo-result-card
-                      .result=${{ entry, score: 0 }}
-                      .showScore=${false}
-                      @select-entry=${this.handleSelectEntry}
-                    ></eldamo-result-card>
+              ${!this.loading && this.viewMode === "domain" && this.domainEntries.length > 0
+                ? html`
+                    <div class="results-grid">
+                      ${this.domainEntries.map(
+                        (entry) => html`
+                          <eldamo-result-card
+                            .result=${{ entry, score: 0 }}
+                            .showScore=${false}
+                            @select-entry=${this.handleSelectEntry}
+                          ></eldamo-result-card>
+                        `
+                      )}
+                    </div>
                   `
-                )}
-              </div>
-            `
-          : ""}
+                : ""}
 
-        ${!this.loading && this.viewMode === "concordance" && this.concordanceEntries.length > 0
-          ? html`
-              <div class="results-grid">
-                ${this.concordanceEntries.map(
-                  (entry) => html`
-                    <eldamo-result-card
-                      .result=${{ entry, score: 0 }}
-                      .showScore=${false}
-                      @select-entry=${this.handleSelectEntry}
-                    ></eldamo-result-card>
+              ${!this.loading && this.viewMode === "concordance" && this.concordanceEntries.length > 0
+                ? html`
+                    <div class="results-grid">
+                      ${this.concordanceEntries.map(
+                        (entry) => html`
+                          <eldamo-result-card
+                            .result=${{ entry, score: 0 }}
+                            .showScore=${false}
+                            @select-entry=${this.handleSelectEntry}
+                          ></eldamo-result-card>
+                        `
+                      )}
+                    </div>
                   `
-                )}
-              </div>
-            `
-          : ""}
+                : ""}
 
-        ${this.viewMode === "transliterator"
-          ? html`<eldamo-transliterator-bar></eldamo-transliterator-bar>`
-          : ""}
+              ${this.viewMode === "transliterator"
+                ? html`<eldamo-transliterator-bar></eldamo-transliterator-bar>`
+                : ""}
 
-        ${this.viewMode === "chat"
-          ? html`
-              <eldamo-chat-bar
-                .hasApiKey=${this.hasApiKey}
-                @select-entry=${this.handleSelectEntry}
-                @open-ai-settings=${this.handleOpenAISettings}
-              ></eldamo-chat-bar>
-            `
-          : ""}
+              ${this.viewMode === "chat"
+                ? html`
+                    <eldamo-chat-bar
+                      .hasApiKey=${this.hasApiKey}
+                      @select-entry=${this.handleSelectEntry}
+                    ></eldamo-chat-bar>
+                  `
+                : ""}
 
-        ${this.viewMode === "settings"
-          ? html`
-              <eldamo-settings-view
-                .activeTab=${this.settingsTab}
-                .dbInfo=${this.dbInfo}
-                .dbStatus=${this.dbMissing
-                  ? "No database loaded"
-                  : `${this.dbInfo.path || "dist/eldamo.db"} loaded (${this.dbInfo.word_count.toLocaleString()} entries)`}
-                .inProgress=${this.inProgress}
-                .progressPercent=${this.progressPercent}
-                .statusText=${this.progressStatusText}
-                @ai-config-changed=${this.handleAIConfigChanged}
-              ></eldamo-settings-view>
-            `
-          : ""}
+              ${this.viewMode === "settings"
+                ? html`
+                    <eldamo-settings-view
+                      .activeTab=${this.settingsTab}
+                      .dbInfo=${this.dbInfo}
+                      .dbStatus=${this.dbMissing
+                        ? "No database loaded"
+                        : `${this.dbInfo.path || "dist/eldamo.db"} loaded (${this.dbInfo.word_count.toLocaleString()} entries)`}
+                      .inProgress=${this.inProgress}
+                      .progressPercent=${this.progressPercent}
+                      .statusText=${this.progressStatusText}
+                      @ai-config-changed=${this.handleAIConfigChanged}
+                    ></eldamo-settings-view>
+                  `
+                : ""}
 
-        ${!this.loading &&
-        ((this.viewMode === "search" && this.searchResults.length === 0 && this.currentQuery) ||
-          (this.viewMode === "browse" && this.browseEntries.length === 0) ||
-          (this.viewMode === "domain" && this.domainEntries.length === 0) ||
-          (this.viewMode === "concordance" && this.concordanceEntries.length === 0)) &&
-        !this.dbMissing
-          ? html`<div class="no-results">No Elvish entries found for current filter.</div>`
-          : ""}
+              ${!this.loading &&
+              ((this.viewMode === "search" && this.searchResults.length === 0 && this.currentQuery) ||
+                (this.viewMode === "browse" && this.browseEntries.length === 0) ||
+                (this.viewMode === "domain" && this.domainEntries.length === 0) ||
+                (this.viewMode === "concordance" && this.concordanceEntries.length === 0)) &&
+              !this.dbMissing
+                ? (() => {
+                    const filteredByThreshold =
+                      this.viewMode === "search" &&
+                      this.searchMode === "vector" &&
+                      this.lastVectorQuery === this.currentQuery.trim() &&
+                      this.lastVectorRawResults.length > 0 &&
+                      this.minSimilarity > 0;
+                    const bestPct = filteredByThreshold
+                      ? Math.round((this.lastVectorRawResults[0]?.score ?? 0) * 100)
+                      : 0;
+                    return html`
+                      <div class="no-results">
+                        ${filteredByThreshold
+                          ? html`
+                              <lustrous-flex direction="column" align="center" gap="m">
+                                <lustrous-text variant="body-medium" muted>
+                                  Found ${this.lastVectorRawResults.length} semantic matches (best match: ${bestPct}%),
+                                  all below your ${Math.round(this.minSimilarity * 100)}% minimum threshold.
+                                </lustrous-text>
+                                <lustrous-button
+                                  size="s"
+                                  variant="tonal"
+                                  @click=${() => {
+                                    this.minSimilarity = 0;
+                                    this.searchResults = this.filterVectorResults(this.lastVectorRawResults, this.searchLang);
+                                  }}
+                                >
+                                  Show All Matches
+                                </lustrous-button>
+                              </lustrous-flex>
+                            `
+                          : html`
+                              <lustrous-text variant="body-medium" muted>
+                                No Elvish entries found for current filter.
+                              </lustrous-text>
+                            `}
+                      </div>
+                    `;
+                  })()
+                : ""}
+            </main>
           </div>
 
           <eldamo-status-footer
@@ -791,12 +938,24 @@ export class EldamoApp extends LitElement {
           .open=${this.railOpen}
           .loading=${this.detailLoading}
           @select-entry=${this.handleSelectEntry}
+          @open-concordance-source=${this.handleOpenConcordanceSource}
           @close-rail=${() => (this.railOpen = false)}
         ></eldamo-right-rail>
+
+        <eldamo-notification-drawer
+          .open=${this.notificationsOpen}
+          .events=${this.notificationEvents}
+          @close-drawer=${() => (this.notificationsOpen = false)}
+          @history-cleared=${() => {
+            this.notificationEvents = [];
+            this.hasUnreadNotifications = false;
+          }}
+        ></eldamo-notification-drawer>
       </div>
 
       <eldamo-about-modal
         .open=${this.aboutOpen}
+        @open-welcome=${() => (this.welcomeOpen = true)}
         @modal-closed=${() => (this.aboutOpen = false)}
       ></eldamo-about-modal>
 

@@ -1,5 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import "@ghchinoy/lustrous-lit/components/lustrous-grid";
+import "@ghchinoy/lustrous-lit/components/lustrous-select";
 import { CategoryGroup, Category } from "../api";
 
 @customElement("eldamo-domain-bar")
@@ -11,37 +13,18 @@ export class EldamoDomainBar extends LitElement {
   static styles = css`
     :host {
       display: block;
-      margin-bottom: 1.5rem;
     }
 
-    .domain-container {
-      display: flex;
-      gap: 1rem;
-      align-items: center;
-      flex-wrap: wrap;
-      background-color: var(--eldamo-surface);
-      border: 1px solid var(--eldamo-surface-border);
-      border-radius: 8px;
-      padding: 1.25rem;
-    }
-
-    sl-select {
-      flex: 1;
-      min-width: 220px;
-    }
-
-    .group-label {
-      font-weight: 600;
-      font-size: 0.9rem;
-      color: var(--eldamo-gold);
-      margin-bottom: 0.25rem;
+    .domain-card {
+      background-color: var(--lustrous-color-surface);
+      border: 1px solid var(--lustrous-color-outline-variant);
+      border-radius: var(--lustrous-radius-m);
+      padding: var(--lustrous-space-xl);
     }
   `;
 
-  private handleGroupChange(e: CustomEvent) {
-    const target = e.target as HTMLSelectElement;
-    this.selectedGroupID = target.value;
-    // Default to first category in new group
+  private handleGroupChange(e: CustomEvent<{ value: string }>) {
+    this.selectedGroupID = e.detail.value;
     const group = this.categoryGroups.find((g) => g.group_id === this.selectedGroupID);
     if (group && group.categories.length > 0) {
       this.selectedCategoryID = group.categories[0].id;
@@ -51,9 +34,8 @@ export class EldamoDomainBar extends LitElement {
     this.emitDomainChange();
   }
 
-  private handleCategoryChange(e: CustomEvent) {
-    const target = e.target as HTMLSelectElement;
-    this.selectedCategoryID = target.value;
+  private handleCategoryChange(e: CustomEvent<{ value: string }>) {
+    this.selectedCategoryID = e.detail.value;
     this.emitDomainChange();
   }
 
@@ -74,42 +56,36 @@ export class EldamoDomainBar extends LitElement {
     const currentGroup = this.categoryGroups.find((g) => g.group_id === this.selectedGroupID);
     const categories: Category[] = currentGroup ? currentGroup.categories : [];
 
+    const groupOptions = this.categoryGroups.map((g) => ({
+      value: g.group_id,
+      label: `${g.group_label} (${g.group_id})`,
+    }));
+
+    const catOptions = categories.map((c) => ({
+      value: c.id,
+      label: `${c.label} (${c.id}) — ${c.word_count} words`,
+    }));
+
     return html`
-      <div class="domain-container">
-        <div>
-          <sl-select
+      <div class="domain-card">
+        <lustrous-grid columns="2" mobile-columns="1" gap="l">
+          <lustrous-select
             label="Semantic Domain Group"
             placeholder="Select Category Group..."
-            value=${this.selectedGroupID}
-            @sl-change=${this.handleGroupChange}
-          >
-            ${this.categoryGroups.map(
-              (g) => html`
-                <sl-option value=${g.group_id}>
-                  ${g.group_label} (${g.group_id})
-                </sl-option>
-              `
-            )}
-          </sl-select>
-        </div>
+            .options=${groupOptions}
+            .value=${this.selectedGroupID}
+            @lustrous-change=${this.handleGroupChange}
+          ></lustrous-select>
 
-        <div>
-          <sl-select
+          <lustrous-select
             label="Sub-Category"
             placeholder="Select Sub-Category..."
-            value=${this.selectedCategoryID}
-            @sl-change=${this.handleCategoryChange}
+            .options=${catOptions}
+            .value=${this.selectedCategoryID}
             ?disabled=${categories.length === 0}
-          >
-            ${categories.map(
-              (c) => html`
-                <sl-option value=${c.id}>
-                  ${c.label} (${c.id}) — ${c.word_count} words
-                </sl-option>
-              `
-            )}
-          </sl-select>
-        </div>
+            @lustrous-change=${this.handleCategoryChange}
+          ></lustrous-select>
+        </lustrous-grid>
       </div>
     `;
   }

@@ -1,52 +1,43 @@
-/**
- * Theme Manager Service
- * Manages light, dark, and auto theme preferences and syncs Shoelace themes.
- */
+import {
+  readLustrousThemePreference,
+  setLustrousTheme,
+  type LustrousThemePreference,
+} from "@ghchinoy/lustrous-lit/theme";
 
 export type ThemePreference = "light" | "dark" | "auto";
 
 const STORAGE_KEY = "eldamo_theme_pref";
 
+function toLustrousPref(pref: ThemePreference): LustrousThemePreference {
+  return pref === "auto" ? "system" : pref;
+}
+
 export function getThemePreference(): ThemePreference {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === "light" || stored === "dark" || stored === "auto") {
-    return stored;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === "light" || raw === "dark" || raw === "auto") {
+      return raw;
+    }
+    if (raw === "system") {
+      return "auto";
+    }
+  } catch {
+    // ignore storage errors
   }
-  return "auto";
+  const resolved = readLustrousThemePreference(STORAGE_KEY, "system");
+  return resolved === "system" ? "auto" : resolved;
 }
 
 export function setThemePreference(pref: ThemePreference): void {
-  localStorage.setItem(STORAGE_KEY, pref);
-  applyTheme(pref);
+  setLustrousTheme(toLustrousPref(pref), { storageKey: STORAGE_KEY });
+  try {
+    localStorage.setItem(STORAGE_KEY, pref);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function applyTheme(pref?: ThemePreference): void {
-  const activePref = pref || getThemePreference();
-  let effectiveTheme: "light" | "dark" = "dark";
-
-  if (activePref === "auto") {
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    effectiveTheme = prefersDark ? "dark" : "light";
-  } else {
-    effectiveTheme = activePref;
-  }
-
-  const html = document.documentElement;
-  html.setAttribute("data-theme", effectiveTheme);
-
-  if (effectiveTheme === "light") {
-    html.classList.remove("sl-theme-dark");
-    html.classList.add("sl-theme-light");
-  } else {
-    html.classList.remove("sl-theme-light");
-    html.classList.add("sl-theme-dark");
-  }
-}
-
-if (typeof window !== "undefined" && window.matchMedia) {
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (getThemePreference() === "auto") {
-      applyTheme("auto");
-    }
-  });
+  const active = pref ?? getThemePreference();
+  setLustrousTheme(toLustrousPref(active));
 }

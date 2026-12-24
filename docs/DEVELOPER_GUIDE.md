@@ -1,6 +1,6 @@
 # Eldamo App — Developer & Contributor Guide
 
-Welcome to the developer documentation for **Eldamo App**, a cross-platform desktop lexicon viewer and multilingual vector search engine for J.R.R. Tolkien's constructed languages.
+Welcome to the developer documentation for **Eldamo App**, an offline-first cross-platform desktop lexicon viewer and optional semantic search engine for J.R.R. Tolkien's constructed languages.
 
 ---
 
@@ -8,10 +8,11 @@ Welcome to the developer documentation for **Eldamo App**, a cross-platform desk
 
 1. [Architecture & Data Pipeline](#1-architecture--data-pipeline)
 2. [Component Architecture & Event Flow](#2-component-architecture--event-flow)
-3. [Development Setup](#3-development-setup)
-4. [Database Pipeline & Makefile Commands](#4-database-pipeline--makefile-commands)
-5. [Release & Packaging Process](#5-release--packaging-process)
-6. [Issue Tracking & Contribution Workflow](#6-issue-tracking--contribution-workflow)
+3. [Local Structured Logging & Diagnostics](#3-local-structured-logging--diagnostics)
+4. [Development Setup](#4-development-setup)
+5. [Database Pipeline & Makefile Commands](#5-database-pipeline--makefile-commands)
+6. [Release & Packaging Process](#6-release--packaging-process)
+7. [Issue Tracking & Contribution Workflow](#7-issue-tracking--contribution-workflow)
 
 ---
 
@@ -19,7 +20,7 @@ Welcome to the developer documentation for **Eldamo App**, a cross-platform desk
 
 ```
                    ┌──────────────────────────────────────────────┐
-                   │ eldamo-data.xml (35,900 words, 30MB)         │
+                   │ eldamo-data.xml (35,994 words, ~30 MB)       │
                    └──────────────────────┬───────────────────────┘
                                           │
                         go run ./cmd/builder (-vectors)
@@ -31,46 +32,60 @@ Welcome to the developer documentation for **Eldamo App**, a cross-platform desk
                                           │
                    ┌──────────────────────┴───────────────────────┐
                    │             Wails v2 (Go) Backend            │
-                   │  mattn/go-sqlite3 + sqlite-vec CGO bindings  │
+                   │  mattn/go-sqlite3 + sqlite-vec + slog logs   │
                    └──────────────────────┬───────────────────────┘
                                           │ IPC (Go struct bindings)
                    ┌──────────────────────┴───────────────────────┐
-                   │           Vite + Lit Web Components          │
-                   │  Material 3 Neutral Blue Theme + Glaemscribe │
+                   │       Vite 8 + Lit 3 + Lustrous Lit UI       │
+                   │   @ghchinoy/lustrous-lit + Glaemscribe PUA   │
                    └──────────────────────────────────────────────┘
 ```
 
-The database co-locates structured dictionary records, an FTS5 full-text index, and `sqlite-vec` `vec0` virtual tables inside a single portable SQLite file (`eldamo.db`).
+The database co-locates structured dictionary records, an FTS5 full-text index, and optional `sqlite-vec` `vec0` virtual tables inside a single portable SQLite file (`eldamo.db`).
 
-The application backend uses **Wails v2** (`v2.17.4`) to bind Go methods to TypeScript frontend handlers.
+The desktop backend uses **Wails v2** (`v2.17.4`) to bind Go methods in `internal/app` to TypeScript callers in `frontend/src/api.ts`, and embeds `frontend/dist` (~3.3 MB total) directly into the binary via `//go:embed`.
 
 ---
 
 ## 2. Component Architecture & Event Flow
 
-Eldamo App uses Lit Web Components arranged in a responsive CSS Grid shell (`264px sidebar | 1fr main workspace | 360px right rail`).
+Eldamo App uses **Lit 3** Web Components styled with **`@ghchinoy/lustrous-lit`** arranged in a flex app shell (`<lustrous-sidebar>` | scrollable main workspace | docked `<lustrous-side-panel>` rail).
 
 ![Component Hierarchy Diagram](component_hierarchy.webp)
 
-*(Graphviz source available in [`docs/component_hierarchy.dot`](component_hierarchy.dot))*
+*(Graphviz source available in [`docs/component_hierarchy.dot`](component_hierarchy.dot) — see [`docs/COMPONENTS.md`](COMPONENTS.md) for the full component reference)*
 
-### Key Lit Components:
-- **`<eldamo-app>`**: Root container and view mode manager (`src/components/eldamo-app.ts`).
-- **`<eldamo-sidebar>`**: Navigation, recent/pinned entry history, theme & settings anchors (`src/components/sidebar.ts`).
-- **`<eldamo-header>`**: Slim topbar displaying current view title and sidebar toggle button (`src/components/header.ts`).
-- **`<eldamo-search-bar>`**: FTS vs Vector search mode toggle, query input, and language filter (`src/components/search-bar.ts`).
-- **`<eldamo-browse-bar>`**: Paginated A–Z letter selector strip and language filter (`src/components/browse-bar.ts`).
-- **`<eldamo-domain-bar>`**: Semantic domain group and category picker (`src/components/domain-bar.ts`).
-- **`<eldamo-concordance-bar>`**: Bibliographic source citation selector and root stem input (`src/components/concordance-bar.ts`).
-- **`<eldamo-transliterator-bar>`**: Glaemscribe Tengwar transliteration tool view (`src/components/transliterator-bar.ts`).
-- **`<eldamo-chat-bar>`**: Lexicon-grounded AI Assistant Q&A interface (`src/components/chat-bar.ts`).
-- **`<eldamo-settings-view>`**: Full-page Settings surface for Appearance, Database management, and Gemini API Key (`src/components/settings-view.ts`).
-- **`<eldamo-right-rail>`**: Side-by-side inspector panel for word details, Tengwar, etymological derivations, cognates, children, and attestations (`src/components/right-rail.ts`).
-- **`<eldamo-result-card>`**: Dictionary entry card rendering live Tengwar transliterated headwords (`src/components/result-card.ts`).
+### Key Lit Components (`frontend/src/components/`):
+- **`<eldamo-app>`**: Root shell, view mode router, shortcut controllers (`Mod+B`, `Mod+,`, `Mod+Shift+L`), snackbars, and right-panel coordination (`eldamo-app.ts`).
+- **`<eldamo-sidebar>`**: Collapsible `<lustrous-sidebar>` navigation (`Offline Lexicon`, conditional `Optional AI`, pinned/recent history, About/Settings) (`sidebar.ts`).
+- **`<eldamo-header>`**: View title bar, sidebar expand toggle, and Activity & Error Log bell badge button (`header.ts`).
+- **`<eldamo-search-bar>`**: FTS vs. optional Vector search toggle, query input, similarity threshold, and language filter (`search-bar.ts`).
+- **`<eldamo-browse-bar>` / `<eldamo-domain-bar>` / `<eldamo-concordance-bar>`**: Offline A–Z, semantic domain, and root/source concordance surfaces.
+- **`<eldamo-transliterator-bar>`**: Offline Glaemscribe Tengwar transliterator (`transliterator-bar.ts`).
+- **`<eldamo-chat-bar>`**: Lexicon Grounded AI chat (`gemini-helium` default, offline lexicon fallback) (`chat-bar.ts`).
+- **`<eldamo-settings-view>`**: Appearance, Database (Offline ~15 MB vs. Full ~114 MB / local XML build), and AI & API Key configuration (`settings-view.ts`).
+- **`<eldamo-right-rail>`**: Docked Entry Details inspector with live Tengwar, derivations, cognates, children, and source-grouped attestations deep-linking into Concordance (`right-rail.ts`).
+- **`<eldamo-notification-drawer>`**: Docked Activity & Error Log drawer backed by the Go 50-event ring buffer + `ExportDiagnostics()` (`notification-drawer.ts`).
+- **`<eldamo-result-card>` / `<eldamo-status-footer>` / `<eldamo-about-modal>` / `<eldamo-welcome-modal>`**: Result cards, slim status footer, and top-layer modals.
 
 ---
 
-## 3. Development Setup
+## 3. Local Structured Logging & Diagnostics
+
+Local observability lives in `internal/logging` (`log/slog`, zero external dependencies):
+
+- **Rotating JSONL File Sink**: Writes structured JSON logs to `<configDir>/logs/eldamo.log` (`0600` permissions, rotates at `2 MiB` keeping 2 backups) alongside text output to `stderr`.
+  - macOS: `~/Library/Application Support/eldamo-app/logs/eldamo.log`
+  - Linux: `~/.config/eldamo-app/logs/eldamo.log`
+  - Override config root with `ELDAMO_CONFIG_DIR=/path/to/dir`.
+- **Verbosity Control**: Set `ELDAMO_LOG_LEVEL=debug|info|warn|error` (defaults to `info`).
+- **Wails Logger Bridge**: `main.go` wires `application.WailsLogger()` into `options.App.Logger` so Wails runtime lifecycle messages flow into the same structured sink.
+- **Secret Redaction**: `logging.ReplaceAttr` and `logging.RedactString` scrub sensitive attribute keys (`key`, `token`, `secret`, `auth`, `password`, `credential`) and inline Google API keys / bearer tokens before writing to disk, stderr, or diagnostics exports.
+- **End-User Audit Trail**: `App.GetNotificationHistory()` returns the latest 50 activity/error events (DB loads/syncs, offline fallbacks, AI model + latency + HTTP status — never prompt text or API keys), and `App.ExportDiagnostics()` generates a copyable redacted report.
+
+---
+
+## 4. Development Setup
 
 ### Prerequisites
 
@@ -88,23 +103,27 @@ cd eldamo-app
 # 2. Install frontend dependencies
 npm install --prefix frontend
 
-# 3. Fetch XML dataset & build FTS database
-make build-db-fts
+# 3. Fetch prebuilt DB (no API key needed) or build offline FTS DB (~2s)
+make fetch-db           # or: make build-db-fts
 
-# 4. Verify compilation & type-checking
+# 4. Verify TypeScript, Vite build, and Go compilation
 make check
 
-# 5. Launch application in Wails dev mode
-make dev
+# 5. Run Go race tests & linter
+go test -race -tags "sqlite_fts5" ./...
+golangci-lint run --build-tags sqlite_fts5 ./...
+
+# 6. Launch application in Wails dev mode
+ELDAMO_LOG_LEVEL=debug make dev
 ```
 
 ---
 
-## 4. Database Pipeline & Makefile Commands
+## 5. Database Pipeline & Makefile Commands
 
 Eldamo separates **app builds** from **database builds** and separates **100% offline/non-AI features** from **optional AI embeddings**:
 
-- **Contributors who only want to build/develop the app** do not need an AI API key or a full embedding build — run `make fetch-db` to download a prebuilt database from GitHub Releases (or `make build-db-fts` for a 2-second offline FTS-only build).
+- **Contributors developing the app** do not need an AI API key or embedding rebuild — run `make fetch-db` to download a prebuilt database from GitHub Releases (or `make build-db-fts` for a 2-second offline FTS-only build).
 - **Maintainers syncing upstream `pfstrack/eldamo` updates** run `make sync-db`, which incrementally seeds embeddings directly from the existing `dist/eldamo.db` (only calling the API for added/modified words), validates vector coverage (`>= 99.5%`), runs `make eval`, and packages both `dist/eldamo-db-fts.zip` (non-AI) and `dist/eldamo-db.zip` (FTS5 + 768-dim vectors).
 
 ```bash
@@ -141,46 +160,47 @@ make build-app
 
 ---
 
-## 5. Release & Packaging Process
+## 6. Release & Packaging Process
 
-Releases are automated via GitHub Actions (`.github/workflows/release.yml`).
+Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and upstream dataset drift is monitored weekly by `.github/workflows/check-upstream-dataset.yml`.
 
-### How to Release a New Version
+### How to Release a New App Version
 
-1. **Bump version across all project files** (automatically synchronizes `app.go`, `wails.json`, `package.json`, `api.ts`, `about-modal.ts`, and `status-footer.ts`):
+1. **Bump version across all 6 files / 8 occurrences** (`app.go`, `wails.json`, `package.json`, `api.ts`, `about-modal.ts`, `status-footer.ts` — never hand-edit version strings):
    ```bash
-   make bump-version VERSION=0.1.4
+   make bump-version VERSION=0.2.0
    ```
 
-2. **Verify builds**:
+2. **Verify builds & tests**:
    ```bash
    make check
+   go test -race -tags "sqlite_fts5" ./...
    ```
 
 3. **Commit version bump & tag release**:
    ```bash
-   git add -A
-   git commit -m "chore: bump version to v0.1.4"
-   git tag -a v0.1.4 -m "v0.1.4 release"
+   git add internal/app/app.go wails.json frontend/package.json frontend/src/api.ts frontend/src/components/about-modal.ts frontend/src/components/status-footer.ts
+   git commit -m "chore: bump version to v0.2.0"
+   git tag -a v0.2.0 -m "v0.2.0 release"
    git push origin main
-   git push origin v0.1.4
+   git push origin v0.2.0
    ```
 
-4. **Automated Cross-Platform Binaries**:
-   GitHub Actions compiles, packages, and attaches native installers to the Release:
-   - 🍏 **macOS**: `Eldamo-macOS.dmg` (Developer ID signed, Apple notarized & stapled)
-   - 🪟 **Windows**: `Eldamo-Windows-installer.exe` (NSIS installer via CGO MinGW)
-   - 🐧 **Linux**: `Eldamo-Linux.tar.gz` (GTK3 / WebKit2 package)
+4. **Automated Cross-Platform Binaries & Dataset Carry-Forward**:
+   GitHub Actions compiles, packages, and attaches native installers plus carries forward `eldamo-db.zip` and `eldamo-db-fts.zip` from the rolling `dataset-latest` release:
+   - **macOS**: `Eldamo-macOS.dmg` (Developer ID signed, Apple notarized, stapled to `.app` before DMG packaging)
+   - **Windows**: `Eldamo-Windows-installer.exe` (NSIS installer via CGO MinGW + SQLite amalgamation)
+   - **Linux**: `Eldamo-Linux.tar.gz` (GTK3 / WebKit2 package)
 
-5. **Package & Upload Database (if dataset changed)**:
+5. **Publish a Dataset Update (independent of app releases)**:
    ```bash
-   make package-db-release
-   gh release upload v0.1.4 dist/eldamo-db.zip --clobber
+   make sync-db
+   gh release upload dataset-latest dist/eldamo-db.zip dist/eldamo-db-fts.zip --clobber
    ```
 
 ---
 
-## 6. Issue Tracking & Contribution Workflow
+## 7. Issue Tracking & Contribution Workflow
 
 This project uses **`bd` (beads)** for issue tracking and task management.
 
@@ -195,4 +215,4 @@ bd update <id> --claim
 bd close <id> --reason "Completed"
 ```
 
-Please run `make check` before submitting pull requests.
+Please run `make check` and `go test -race -tags "sqlite_fts5" ./...` before submitting pull requests.

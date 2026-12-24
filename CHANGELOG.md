@@ -8,6 +8,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+_Lustrous Lit design system migration (-8.3 MB embedded binary footprint), `gemini-helium` default model, local structured audit logging with Activity & Error Log drawer, grouped Right Rail attestations, and corrected semantic vector search scoring._
+
+### Added
+
+- **Lustrous Lit Design System:** migrate all 13 active UI components to `@ghchinoy/lustrous-lit` (`^0.5.0`) with Eldamo parchment light and obsidian dark semantic tokens, WCAG 2.1 AA form-associated controls, top-layer dialogs/side-panels, selective 34-icon registry, and `LustrousShortcutController` bindings (`⌘B` sidebar, `⌘,` settings, `⌘⇧L` activity log) `[eldamo-app-4cs]`.
+- **Local structured audit & debug logging:** add `internal/logging` (`log/slog`) with size-rotating JSONL log files in `<configDir>/logs/eldamo.log`, `ELDAMO_LOG_LEVEL` verbosity control, Wails logger bridge, automatic API key/bearer secret redaction, and `ExportDiagnostics()` `[eldamo-app-80z]`.
+- **Activity & Error Log drawer:** add a 50-event backend ring buffer (`GetNotificationHistory`), native OS menu entry (`Eldamo → Activity & Error Log`, `⌘⇧L`), header bell badge button, and `<eldamo-notification-drawer>` with one-click **Copy Diagnostics** `[eldamo-app-j3v.8]`.
+- **Curated Right Rail attestations:** group and prioritize `word_refs` by primary source work (`LotR`, `S`, `UT`, `Let`, `PE17`–`PE22`, `WJ`, etc.) with collapsible overflow and clickable Concordance deep-link pills `[eldamo-app-j3v.4]`.
+- **Badge hover tooltips & Welcome Guide access:** add `<lustrous-tooltip>` explanations for all 48 Eldamo language codes, parts of speech, reliability/editorial marks (`!`, `*`, `†`, `^`, `#`, `‽`, `-`, `|`), and semantic `% match` badges, plus a **Welcome Guide** button in the About dialog.
+- **Architecture spikes & refreshed docs:** publish `docs/SPIKE_LUSTROUS_LIT.md`, `docs/SPIKE_GEMINI_MODELS.md`, and `docs/SPIKE_AI_SDK_MCP.md` (`google.golang.org/genai` + official MCP Go SDK recommendation for `v0.3.0`), update `README.md` and `docs/`, and capture a fresh 2560×1640 Lustrous `.webp` screenshot `[eldamo-app-5lr]`, `[eldamo-app-08l]`, `[eldamo-app-8cz]`, `[eldamo-app-xr1]`.
+
+### Changed
+
+- **Default Gemini model (`gemini-helium`):** promote `gemini-helium` to `DefaultGeminiModel` across Go backend and Settings presets, raise `AskAssistant` HTTP timeout from `20s` to `45s`, add a rune-safe 3,500-char notes truncation cap, and add an explicit unattested-word guardrail to the assistant prompt `[eldamo-app-ehc]`.
+- **UI clarity & offline-first polish:** simplify status footer copy (`Eldamo DB Active: N words` and `AI Ready`), flatten Lexicon Assistant nested scroll and remove its duplicate API Key button, tighten Entry Details side-panel width (`clamp(320px, 30vw, 390px)`), and refocus the About modal on offline-first / AI-optional value `[eldamo-app-trs]`, `[eldamo-app-xhx]`.
+- **ESM & Vite 8 code-splitting:** switch `frontend/package.json` to `"type": "module"` and configure Rolldown chunk groups to eliminate CJS/ESM and `>500 kB` chunk warnings `[eldamo-app-tj7]`.
+
+### Removed
+
+- **Shoelace & dead code (-8.3 MB embedded assets):** uninstall `@shoelace-style/shoelace`, delete `frontend/public/shoelace/` (8.4 MB of vendored SVGs), and remove unused `entry-detail-modal.ts`, `settings-modal.ts`, and duplicate root `wailsjs/` `[eldamo-app-36a]`, `[eldamo-app-4cs.5]`.
+
+### Fixed
+
+- **AI Semantic Search scoring & UX:** fix `db.SearchVector()` to convert `sqlite-vec` L2 Euclidean distance to true cosine similarity (`1 - d²/2` instead of `1 - d`), L2-normalize 768-dim query embeddings, calibrate default threshold to `45%` with an actionable *"Show All Matches"* empty state, add 350ms input debounce + language filtering + instant threshold refiltering, and add unit tests for `SearchVector`, `SearchFTS`, and `NormalizeL2` `[eldamo-app-xkj]`.
+- **Leading whitespace in `pre-wrap` text:** eliminate template-indentation padding rendered before Gloss / Translation in `<eldamo-right-rail>` and user chat bubbles in `<eldamo-chat-bar>` `[eldamo-app-drt]`.
+
 ## [0.1.5] - 2026-12-24
 
 _Security hardening release upgrading Go/Node/Wails toolchains, separating Offline/Non-AI and Optional AI workflows, and syncing the Eldamo dataset to v0.8.14._
@@ -88,7 +116,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.2...v0.1.3

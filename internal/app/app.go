@@ -9,30 +9,36 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"eldamo-app/internal/db"
+	"eldamo-app/internal/logging"
 
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+	wailslogger "github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const AppVersion = "0.1.5"
+const AppVersion = "0.2.0"
 
 const (
-	maxExtractedDBBytes   = 2 << 30 // 2 GiB safety cap against zip bombs
-	defaultDBDownloadURL  = "https://github.com/ghchinoy/eldamo-app/releases/latest/download/eldamo-db.zip"
-	canonicalEldamoXMLURL = "https://raw.githubusercontent.com/pfstrack/eldamo/master/src/data/eldamo-data.xml"
+	maxExtractedDBBytes    = 2 << 30 // 2 GiB safety cap against zip bombs
+	maxNotificationHistory = 50
+	defaultDBDownloadURL   = "https://github.com/ghchinoy/eldamo-app/releases/latest/download/eldamo-db.zip"
+	canonicalEldamoXMLURL  = "https://raw.githubusercontent.com/pfstrack/eldamo/master/src/data/eldamo-data.xml"
 )
 
 var validGeminiModelRe = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
@@ -42,6 +48,9 @@ type App struct {
 	dbMu         sync.RWMutex
 	db           *db.Database
 	dbOpInFlight atomic.Bool
+	logBundle    *logging.LoggerBundle
+	historyMu    sync.Mutex
+	history      []NotificationEvent
 }
 
 func (a *App) getDB() *db.Database {
@@ -84,8 +93,24 @@ func validateDownloadURL(raw string) error {
 
 type NotificationEvent struct {
 	Level     string `json:"level"` // "info", "warning", "error"
+	Category  string `json:"category,omitempty"`
 	Message   string `json:"message"`
 	Timestamp string `json:"timestamp"`
+}
+
+type DiagnosticsBundle struct {
+	AppVersion      string              `json:"app_version"`
+	OS              string              `json:"os"`
+	Arch            string              `json:"arch"`
+	GeneratedAt     string              `json:"generated_at"`
+	LogPath         string              `json:"log_path"`
+	LogLevel        string              `json:"log_level"`
+	DBInfo          db.DBInfo           `json:"db_info"`
+	GeminiModel     string              `json:"gemini_model"`
+	APIKeyInstalled bool                `json:"api_key_installed"`
+	History         []NotificationEvent `json:"history"`
+	RecentLogs      []string            `json:"recent_logs"`
+	Report          string              `json:"report"`
 }
 
 type ProgressEvent struct {
@@ -96,39 +121,200 @@ type ProgressEvent struct {
 	Error      string  `json:"error,omitempty"`
 }
 
-func (a *App) emitNotification(level, message string) {
+func (a *App) logger() *slog.Logger {
+	if a.logBundle != nil && a.logBundle.Logger != nil {
+		return a.logBundle.Logger
+	}
+	return slog.Default()
+}
+
+func (a *App) WailsLogger() wailslogger.Logger {
+	return logging.NewWailsLogger(a.logger())
+}
+
+func (a *App) appendHistory(evt NotificationEvent) {
+	a.historyMu.Lock()
+	defer a.historyMu.Unlock()
+	if len(a.history) >= maxNotificationHistory {
+		copy(a.history, a.history[1:])
+		a.history[maxNotificationHistory-1] = evt
+		return
+	}
+	a.history = append(a.history, evt)
+}
+
+func (a *App) logEvent(category, level, message string, attrs ...any) {
+	args := make([]any, 0, len(attrs)+2)
+	if category != "" {
+		args = append(args, "category", category)
+	}
+	args = append(args, attrs...)
+	switch level {
+	case "error":
+		a.logger().Error(message, args...)
+	case "warning":
+		a.logger().Warn(message, args...)
+	default:
+		a.logger().Info(message, args...)
+	}
+}
+
+func (a *App) recordActivity(category, level, message string, attrs ...any) {
+	clean := logging.RedactString(message)
 	evt := NotificationEvent{
 		Level:     level,
-		Message:   message,
+		Category:  category,
+		Message:   clean,
 		Timestamp: time.Now().Format("15:04:05"),
 	}
+	a.appendHistory(evt)
+	a.logEvent(category, level, clean, attrs...)
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "app_activity", evt)
+	}
+}
+
+func (a *App) emitNotification(level, message string) {
+	clean := logging.RedactString(message)
+	evt := NotificationEvent{
+		Level:     level,
+		Category:  "system",
+		Message:   clean,
+		Timestamp: time.Now().Format("15:04:05"),
+	}
+	a.appendHistory(evt)
+	a.logEvent("system", level, clean)
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "app_notification", evt)
 	}
 }
 
+// GetNotificationHistory returns up to the last 50 activity & notification events, newest first.
+func (a *App) GetNotificationHistory() []NotificationEvent {
+	a.historyMu.Lock()
+	defer a.historyMu.Unlock()
+	out := make([]NotificationEvent, len(a.history))
+	for i := range a.history {
+		out[i] = a.history[len(a.history)-1-i]
+	}
+	return out
+}
+
+// ClearNotificationHistory empties the in-memory notification/activity buffer.
+func (a *App) ClearNotificationHistory() {
+	a.historyMu.Lock()
+	a.history = nil
+	a.historyMu.Unlock()
+	a.logger().Info("cleared notification history", "category", "system")
+}
+
+// ExportDiagnostics builds a privacy-safe diagnostic summary (secrets redacted) for user support or local debugging.
+func (a *App) ExportDiagnostics() (DiagnosticsBundle, error) {
+	info, _ := a.GetDBInfo()
+	apiKey, _ := a.GetAPIKey()
+	model := DefaultGeminiModel
+	if configured, _ := a.GetGeminiModel(); configured != nil && *configured != "" {
+		model = *configured
+	}
+
+	var logPath string
+	logLevel := "info"
+	if a.logBundle != nil {
+		logPath = a.logBundle.LogPath
+		logLevel = strings.ToLower(a.logBundle.Level.String())
+	}
+
+	recentLogs, _ := logging.ReadTail(logPath, 100)
+	history := a.GetNotificationHistory()
+
+	bundle := DiagnosticsBundle{
+		AppVersion:      AppVersion,
+		OS:              goruntime.GOOS,
+		Arch:            goruntime.GOARCH,
+		GeneratedAt:     time.Now().UTC().Format(time.RFC3339),
+		LogPath:         logPath,
+		LogLevel:        logLevel,
+		DBInfo:          info,
+		GeminiModel:     model,
+		APIKeyInstalled: apiKey != nil && *apiKey != "",
+		History:         history,
+		RecentLogs:      recentLogs,
+	}
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Eldamo Desktop Diagnostics\n")
+	fmt.Fprintf(&sb, "==========================\n")
+	fmt.Fprintf(&sb, "App Version: %s (%s/%s)\n", bundle.AppVersion, bundle.OS, bundle.Arch)
+	fmt.Fprintf(&sb, "Generated:   %s\n", bundle.GeneratedAt)
+	fmt.Fprintf(&sb, "Log Level:   %s\n", bundle.LogLevel)
+	if bundle.LogPath != "" {
+		fmt.Fprintf(&sb, "Log File:    %s\n", bundle.LogPath)
+	}
+	fmt.Fprintf(&sb, "Database:    exists=%t words=%d languages=%d dataset=%s embeddings=%s\n",
+		info.Exists, info.WordCount, info.LanguageCount, info.DatasetVersion, info.EmbeddingModel)
+	fmt.Fprintf(&sb, "AI Config:   model=%s api_key_configured=%t\n", bundle.GeminiModel, bundle.APIKeyInstalled)
+
+	if len(history) > 0 {
+		fmt.Fprintf(&sb, "\nRecent Activity (%d events):\n", len(history))
+		for _, ev := range history {
+			cat := ev.Category
+			if cat == "" {
+				cat = "system"
+			}
+			fmt.Fprintf(&sb, "  [%s] %-7s (%s) %s\n", ev.Timestamp, strings.ToUpper(ev.Level), cat, ev.Message)
+		}
+	}
+	if len(recentLogs) > 0 {
+		fmt.Fprintf(&sb, "\nRecent Structured Log Lines (%d):\n", len(recentLogs))
+		for _, line := range recentLogs {
+			sb.WriteString("  ")
+			sb.WriteString(line)
+			sb.WriteByte('\n')
+		}
+	}
+	bundle.Report = sb.String()
+	return bundle, nil
+}
+
 func NewApp() *App {
-	return &App{}
+	logDir := filepath.Join(getConfigDir(), "logs")
+	level := logging.ParseLevel(os.Getenv("ELDAMO_LOG_LEVEL"))
+	bundle := logging.Setup(logDir, level, os.Stderr)
+	return &App{
+		logBundle: bundle,
+	}
 }
 
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
 	dbPath := db.ResolveDBPath()
 	if dbPath == "" {
-		fmt.Println("Warning: Eldamo database not found on startup.")
+		a.recordActivity("database", "warning", "Eldamo database not found on startup. Open Settings to download or build.")
 		return
 	}
-	fmt.Printf("Loaded Eldamo database from %s\n", dbPath)
+	t0 := time.Now()
 	database, err := db.NewDatabase(dbPath)
 	if err != nil {
-		fmt.Printf("Error initializing database: %v\n", err)
+		a.recordActivity("database", "error", fmt.Sprintf("Error initializing database: %v", err), "path", dbPath)
 		return
 	}
 	a.setDB(database)
+	info := database.GetInfo()
+	a.recordActivity("database", "info",
+		fmt.Sprintf("Loaded Eldamo database (%d words, dataset v%s)", info.WordCount, info.DatasetVersion),
+		"path", dbPath,
+		"words", info.WordCount,
+		"embedding_model", info.EmbeddingModel,
+		"duration_ms", time.Since(t0).Milliseconds(),
+	)
 }
 
 func (a *App) Shutdown(ctx context.Context) {
+	a.logger().Info("shutting down Eldamo Desktop", "category", "system")
 	a.setDB(nil)
+	if a.logBundle != nil {
+		_ = a.logBundle.Close()
+	}
 }
 
 func (a *App) GetAppVersion() string {
@@ -144,6 +330,12 @@ func (a *App) NotifyOpenAbout() {
 func (a *App) NotifyOpenConfig() {
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "menu_open_config", nil)
+	}
+}
+
+func (a *App) NotifyOpenNotifications() {
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "menu_open_notifications", nil)
 	}
 }
 
@@ -282,6 +474,7 @@ func (a *App) SearchVectorQuery(query string, limit *int) ([]db.SearchResult, er
 		return database.SearchFTS(query, nil, nil, l)
 	}
 
+	t0 := time.Now()
 	client := &http.Client{Timeout: 15 * time.Second}
 	vec, err := generateSingleEmbedding(client, *apiKey, query)
 	if err != nil {
@@ -295,6 +488,12 @@ func (a *App) SearchVectorQuery(query string, limit *int) ([]db.SearchResult, er
 		return database.SearchFTS(query, nil, nil, l)
 	}
 
+	a.recordActivity("ai", "info",
+		fmt.Sprintf("Semantic vector search completed (%d matches, top %.0f%%, %dms)", len(results), results[0].Score*100, time.Since(t0).Milliseconds()),
+		"matches", len(results),
+		"top_score", results[0].Score,
+		"duration_ms", time.Since(t0).Milliseconds(),
+	)
 	return results, nil
 }
 
@@ -305,7 +504,21 @@ type AssistantResponse struct {
 
 func ptr[T any](v T) *T { return &v }
 
-const DefaultGeminiModel = "gemini-3.5-flash-lite"
+const (
+	DefaultGeminiModel     = "gemini-helium"
+	maxAssistantNotesChars = 3500
+)
+
+func truncateNotes(s string, maxChars int) string {
+	if maxChars <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= maxChars {
+		return s
+	}
+	runes := []rune(s)
+	return string(runes[:maxChars]) + "..."
+}
 
 func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	database := a.getDB()
@@ -355,11 +568,11 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 		}
 	}
 
-	client := &http.Client{Timeout: 20 * time.Second}
+	client := &http.Client{Timeout: 45 * time.Second}
 	var contextBuilder strings.Builder
 	contextBuilder.WriteString("Grounding entries from Eldamo Lexicon:\n")
 	for _, e := range entries {
-		fmt.Fprintf(&contextBuilder, "- Word: %s | Lang: %s | Gloss: %s | Notes: %s\n", e.V, e.L, e.Gloss, e.NotesClean)
+		fmt.Fprintf(&contextBuilder, "- Word: %s | Lang: %s | Gloss: %s | Notes: %s\n", e.V, e.L, e.Gloss, truncateNotes(e.NotesClean, maxAssistantNotesChars))
 	}
 
 	payload := map[string]any{
@@ -369,7 +582,7 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 				"parts": []map[string]string{
 					{
 						"text": fmt.Sprintf(
-							"You are the Eldamo Elvish Lexicon Assistant, an expert in J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Adûnaic, Primitive Elvish, Westron, Khuzdul, etc.).\n\n%s\n\nUser Question: %s\n\nAnswer concisely, accurately, and politely based on Tolkien's linguistic materials.",
+							"You are the Eldamo Elvish Lexicon Assistant, an expert in J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Adûnaic, Primitive Elvish, Westron, Khuzdul, etc.).\n\n%s\n\nUser Question: %s\n\nAnswer concisely, accurately, and politely based on Tolkien's linguistic materials. If a word, name, or concept is not attested in the Eldamo entries above or in Tolkien's published linguistic writings, state clearly that it is unattested rather than fabricating a form or gloss.",
 							contextBuilder.String(), prompt,
 						),
 					},
@@ -396,8 +609,14 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", *apiKey)
 
+	aiStart := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
+		a.recordActivity("ai", "warning",
+			fmt.Sprintf("Lexicon Assistant request failed (%s): %v", geminiModel, err),
+			"model", geminiModel,
+			"duration_ms", time.Since(aiStart).Milliseconds(),
+		)
 		return &AssistantResponse{
 			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [%v] — showing lexicon search results instead)*", err)),
 			Citations: citations,
@@ -407,6 +626,12 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		a.recordActivity("ai", "warning",
+			fmt.Sprintf("Lexicon Assistant HTTP %d from %s (%dms)", resp.StatusCode, geminiModel, time.Since(aiStart).Milliseconds()),
+			"model", geminiModel,
+			"status_code", resp.StatusCode,
+			"duration_ms", time.Since(aiStart).Milliseconds(),
+		)
 		return &AssistantResponse{
 			Answer:    renderFallbackAnswer(fmt.Sprintf("*(AI response unavailable [HTTP %d: %s] — showing lexicon search results instead)*", resp.StatusCode, strings.TrimSpace(string(respBody)))),
 			Citations: citations,
@@ -424,6 +649,11 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&geminiResp); err != nil || len(geminiResp.Candidates) == 0 {
+		a.recordActivity("ai", "warning",
+			fmt.Sprintf("Lexicon Assistant returned unparseable response (%s)", geminiModel),
+			"model", geminiModel,
+			"duration_ms", time.Since(aiStart).Milliseconds(),
+		)
 		return &AssistantResponse{
 			Answer:    renderFallbackAnswer("*(AI response unavailable [failed to parse model output] — showing lexicon search results instead)*"),
 			Citations: citations,
@@ -434,6 +664,13 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	for _, part := range geminiResp.Candidates[0].Content.Parts {
 		ansBuilder.WriteString(part.Text)
 	}
+
+	a.recordActivity("ai", "info",
+		fmt.Sprintf("Lexicon Assistant answered via %s (%d citations, %dms)", geminiModel, len(citations), time.Since(aiStart).Milliseconds()),
+		"model", geminiModel,
+		"citations", len(citations),
+		"duration_ms", time.Since(aiStart).Milliseconds(),
+	)
 
 	return &AssistantResponse{
 		Answer:    ansBuilder.String(),
@@ -477,6 +714,15 @@ func (a *App) emitProgress(stage, text string, percent float64, completed bool, 
 		Percent:    percent,
 		Completed:  completed,
 		Error:      err,
+	}
+	if stage == "error" {
+		msg := text
+		if err != "" {
+			msg = fmt.Sprintf("%s: %s", text, err)
+		}
+		a.recordActivity("database", "error", msg, "stage", stage)
+	} else if completed && stage == "complete" {
+		a.recordActivity("database", "info", text, "stage", stage)
 	}
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "db_progress", evt)
@@ -1118,7 +1364,7 @@ func fetchEmbeddingWithRetry(client *http.Client, endpoint, apiKey, text string)
 					} `json:"embedding"`
 				}
 				if err := json.Unmarshal(respBytes, &geminiResp); err == nil && len(geminiResp.Embedding.Values) == 768 {
-					return geminiResp.Embedding.Values, nil
+					return db.NormalizeL2(geminiResp.Embedding.Values), nil
 				}
 			}
 
