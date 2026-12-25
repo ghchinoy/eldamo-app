@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-24
+
+_Universal macOS binary (`x86_64` + `arm64`), hardened Developer ID inside-out code signing with secure timestamps and explicit entitlements, refreshed macOS bundle metadata, and local Gatekeeper notarization workflow._
+
+### Added
+
+- **Hardened Runtime entitlements:** add `build/darwin/app.entitlements` (`com.apple.security.network.client`, Hardened Runtime without App Sandbox) `[eldamo-app-u6k.1]`.
+- **CI macOS verification gates:** add fail-fast `plutil -lint`, PlistBuddy placeholder checks, `lipo -info` (`x86_64` + `arm64`), `otool -L` dynamic library portability, `codesign --verify --deep --strict`, `xcrun stapler validate`, and `spctl --assess` gates to `.github/workflows/release.yml` `[eldamo-app-u6k.1]`, `[eldamo-app-u6k.3]`.
+- **Local macOS release & quarantine verification script:** add `scripts/build_and_notarize_macos.sh` wired to `make release-macos` and `make build-app-universal`, supporting both fast ad-hoc verification (`MACOS_SIGN_ID=-`) and full local Developer ID signing, Apple notarization, DMG packaging, and `com.apple.quarantine` Gatekeeper testing `[eldamo-app-u6k.5]`.
+
+### Changed
+
+- **macOS Universal binary:** switch CI macOS builds to `wails build -platform darwin/universal` so `Eldamo-macOS.dmg` ships native Apple Silicon (`arm64`) and Intel (`x86_64`) slices `[eldamo-app-u6k.3]`.
+- **Inside-out Developer ID signing:** strip extended attributes (`xattr -cr`), remove `codesign --deep` during signing in favor of explicit inside-out signing, add `--timestamp` to both `.app` and `.dmg` signatures, and guarantee `AuthKey.p8` cleanup via `EXIT` traps `[eldamo-app-u6k.1]`.
+- **macOS bundle metadata:** populate `companyName`, `productName`, `copyright`, and `comments` in `wails.json`, add `LSApplicationCategoryType` (`public.app-category.reference`) and `CFBundleDisplayName` to `build/darwin/Info.plist`, and raise `LSMinimumSystemVersion` from `10.13.0` to `12.0` `[eldamo-app-u6k.4]`.
+
 ## [0.2.1] - 2026-12-24
 
 _Streaming multi-turn Lexicon Assistant powered by `google.golang.org/genai`, read-only local SQLite lexicon tools, safe Markdown rendering, and Wails v3 / `candir` MCP architecture contracts._
@@ -137,7 +153,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.4...v0.1.5

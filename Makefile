@@ -8,10 +8,12 @@ ELDAMO_FTS_DB_PATH ?= dist/eldamo-fts.db
 DB_VARIANT         ?= vectors
 DB_RELEASE_REPO    ?= ghchinoy/eldamo-app
 DB_RELEASE_TAG     ?= dataset-latest
-WAILS              ?= $(HOME)/go/bin/wails
-GO_TAGS            ?= -tags "sqlite_fts5"
+WAILS                ?= $(HOME)/go/bin/wails
+GO_TAGS              ?= -tags "sqlite_fts5"
+MACOS_SIGN_ID        ?= Developer ID Application: Hussain Chinoy (RXEF4MXK8Y)
+MACOS_NOTARY_PROFILE ?= AC_NOTARY_PROFILE
 
-.PHONY: help fetch-xml fetch-db check-dataset-update bump-version build-db-fts build-db build-db-vertex build-db-dry-run sync-db build-frontend build-app package-db-release package-db-fts-release check eval dev clean
+.PHONY: help fetch-xml fetch-db check-dataset-update bump-version build-db-fts build-db build-db-vertex build-db-dry-run sync-db build-frontend build-app build-app-universal release-macos package-db-release package-db-fts-release check eval dev clean
 
 help:
 	@echo "Eldamo App Build System"
@@ -41,6 +43,8 @@ help:
 	@echo "  make eval                 Run search quality benchmark against active SQLite database (Go Engine)"
 	@echo "  make build-frontend       Build Vite + Lit Web Components bundle"
 	@echo "  make build-app            Compile Wails Go desktop binary"
+	@echo "  make build-app-universal  Compile macOS Universal (x86_64 + arm64) Wails bundle"
+	@echo "  make release-macos        Build, sign, notarize, package & quarantine-check Eldamo-macOS.dmg locally"
 	@echo "  make check                Run type-checking and Go compilation verifications"
 	@echo "  make dev                  Launch application in Wails live development mode"
 	@echo "  make clean                Clean build artifacts and temporary data"
@@ -139,6 +143,16 @@ build-frontend:
 build-app: build-frontend
 	@echo "Compiling Wails Go application..."
 	@$(WAILS) build -tags "sqlite_fts5"
+
+# 6a. Build macOS Universal App (x86_64 + arm64)
+build-app-universal: build-frontend
+	@echo "Compiling macOS Universal (x86_64 + arm64) Wails application..."
+	@$(WAILS) build -platform darwin/universal -tags "sqlite_fts5"
+	@lipo -info "build/bin/Eldamo Desktop.app/Contents/MacOS/Eldamo"
+
+# 6a2. Local macOS Signed/Notarized Release & Quarantine Verification (use MACOS_SIGN_ID=- for ad-hoc check)
+release-macos:
+	@WAILS="$(WAILS)" SIGN_ID="$(MACOS_SIGN_ID)" NOTARY_PROFILE="$(MACOS_NOTARY_PROFILE)" ./scripts/build_and_notarize_macos.sh
 
 # 6b. Package Vector DB Release Asset
 package-db-release:

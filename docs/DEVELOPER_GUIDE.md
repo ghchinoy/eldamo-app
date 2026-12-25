@@ -188,11 +188,23 @@ Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and
 
 4. **Automated Cross-Platform Binaries & Dataset Carry-Forward**:
    GitHub Actions compiles, packages, and attaches native installers plus carries forward `eldamo-db.zip` and `eldamo-db-fts.zip` from the rolling `dataset-latest` release:
-   - **macOS**: `Eldamo-macOS.dmg` (Developer ID signed, Apple notarized, stapled to `.app` before DMG packaging)
+   - **macOS**: `Eldamo-macOS.dmg` (Universal `x86_64` + `arm64`, inside-out Developer ID signed with `--timestamp` + `build/darwin/app.entitlements`, Apple notarized, stapled to `.app` before DMG packaging, and verified with `lipo`, `otool -L`, `codesign --verify`, `stapler validate`, and `spctl --assess`)
    - **Windows**: `Eldamo-Windows-installer.exe` (NSIS installer via CGO MinGW + SQLite amalgamation)
    - **Linux**: `Eldamo-Linux.tar.gz` (GTK3 / WebKit2 package)
 
-5. **Publish a Dataset Update (independent of app releases)**:
+5. **Local macOS Signing, Notarization & Fallback Release (`make release-macos`)**:
+   To test signing/entitlements locally or produce `dist/Eldamo-macOS.dmg` if GitHub Actions macOS runners hit queue capacity timeouts:
+   ```bash
+   # Fast local ad-hoc verification (universal build + Info.plist + lipo + otool + codesign)
+   make release-macos MACOS_SIGN_ID=-
+
+   # Full local Developer ID signing, notarization, DMG, and com.apple.quarantine Gatekeeper test
+   # (Requires one-time: xcrun notarytool store-credentials "AC_NOTARY_PROFILE" ...)
+   make release-macos
+   gh release upload v0.2.1 dist/Eldamo-macOS.dmg --clobber
+   ```
+
+6. **Publish a Dataset Update (independent of app releases)**:
    ```bash
    make sync-db
    gh release upload dataset-latest dist/eldamo-db.zip dist/eldamo-db-fts.zip --clobber

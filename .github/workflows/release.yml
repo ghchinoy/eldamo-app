@@ -73,8 +73,48 @@ jobs:
         run: |
           npm ci --prefix frontend
 
-      - name: Build Wails App (Non-Windows)
-        if: matrix.os != 'windows-latest'
+      - name: Build Wails App (macOS Universal)
+        if: matrix.os == 'macos-latest'
+        run: |
+          wails build -platform darwin/universal -tags "${{ matrix.build_tags }}"
+
+      - name: Verify macOS Universal Binary, Info.plist & Portability
+        if: matrix.os == 'macos-latest'
+        run: |
+          set -euo pipefail
+          APP_PATH="build/bin/Eldamo Desktop.app"
+          BIN="$APP_PATH/Contents/MacOS/Eldamo"
+          PLIST="$APP_PATH/Contents/Info.plist"
+
+          echo "=== Info.plist validation (plutil) ==="
+          plutil -lint "$PLIST"
+          for key in CFBundleName CFBundleDisplayName CFBundleIdentifier CFBundleShortVersionString LSMinimumSystemVersion LSApplicationCategoryType NSHumanReadableCopyright; do
+            val="$(/usr/libexec/PlistBuddy -c "Print :$key" "$PLIST" 2>/dev/null || true)"
+            if [ -z "$val" ] || [[ "$val" == *"{{"* ]]; then
+              echo "ERROR: Info.plist key '$key' is missing or unresolved: '$val'"
+              exit 1
+            fi
+            echo "  $key = $val"
+          done
+
+          echo "=== Architecture verification (lipo) ==="
+          LIPO_OUT="$(lipo -info "$BIN")"
+          echo "$LIPO_OUT"
+          echo "$LIPO_OUT" | grep -q "x86_64" || { echo "ERROR: Missing x86_64 slice in universal binary"; exit 1; }
+          echo "$LIPO_OUT" | grep -q "arm64"  || { echo "ERROR: Missing arm64 slice in universal binary"; exit 1; }
+
+          echo "=== Dynamic library portability verification (otool -L) ==="
+          OTOOL_OUT="$(otool -L "$BIN")"
+          echo "$OTOOL_OUT"
+          BAD_LINKS="$(echo "$OTOOL_OUT" | grep -E '^[[:space:]]+' | grep -E '(/opt/homebrew/|/usr/local/|/Users/)' || true)"
+          if [ -n "$BAD_LINKS" ]; then
+            echo "ERROR: Non-portable dynamic library path detected in binary:"
+            echo "$BAD_LINKS"
+            exit 1
+          fi
+
+      - name: Build Wails App (Linux)
+        if: matrix.os == 'ubuntu-latest'
         run: |
           wails build -tags "${{ matrix.build_tags }}"
 
@@ -93,28 +133,53 @@ jobs:
           p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           keychain-password: ${{ secrets.KEYCHAIN_PASSWORD }}
 
-      - name: Sign & Notarize macOS Application (.app)
+      - name: Sign, Notarize & Verify macOS Application (.app)
         if: matrix.os == 'macos-latest'
         run: |
+          set -euo pipefail
           APP_PATH="build/bin/Eldamo Desktop.app"
-          
-          # 1. Sign .app bundle with hardened runtime
-          codesign --deep --force --options runtime --sign "Developer ID Application: Hussain Chinoy (RXEF4MXK8Y)" "$APP_PATH"
-          
-          # 2. Compress .app for notarization
+          SIGN_ID="Developer ID Application: Hussain Chinoy (RXEF4MXK8Y)"
+          ENTITLEMENTS="build/darwin/app.entitlements"
+
+          # 0. Strip Finder / quarantine extended attributes before sealing
+          xattr -cr "$APP_PATH"
+
+          # 1. Sign nested frameworks/helpers inside-out (never pass --deep when signing)
+          if [ -d "$APP_PATH/Contents/Frameworks" ]; then
+            find "$APP_PATH/Contents/Frameworks" -type f \( -name "*.dylib" -o -perm -111 \) | while IFS= read -r item; do
+              codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$item"
+            done
+          fi
+          if [ -d "$APP_PATH/Contents/Helpers" ]; then
+            find "$APP_PATH/Contents/Helpers" -type f -perm -111 | while IFS= read -r helper; do
+              codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$helper"
+            done
+          fi
+
+          # 2. Sign outer .app bundle with Hardened Runtime, secure timestamp, and explicit entitlements
+          codesign --force --options runtime --timestamp \
+            --entitlements "$ENTITLEMENTS" \
+            --sign "$SIGN_ID" \
+            "$APP_PATH"
+
+          # 3. Verify signature & embedded entitlements (--deep is safe for verification)
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -d --entitlements - --xml "$APP_PATH"
+
+          # 4. Compress .app and submit to Apple notarytool
+          trap 'rm -f AuthKey.p8 "build/bin/EldamoApp.zip"' EXIT
           ditto -c -k --keepParent "$APP_PATH" "build/bin/EldamoApp.zip"
-          
-          # 3. Submit .app zip to Apple Notarytool
           echo "${{ secrets.APPLE_API_KEY_P8_BASE64 }}" | base64 --decode > AuthKey.p8
           xcrun notarytool submit "build/bin/EldamoApp.zip" \
             --key AuthKey.p8 \
-            --key-id ${{ secrets.APPLE_API_KEY_ID }} \
-            --issuer ${{ secrets.APPLE_API_ISSUER_ID }} \
+            --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
+            --issuer "${{ secrets.APPLE_API_ISSUER_ID }}" \
             --wait
-          
-          # 4. Staple ticket directly onto .app bundle before packaging DMG
+
+          # 5. Staple ticket directly onto .app bundle before packaging DMG & verify Gatekeeper
           xcrun stapler staple "$APP_PATH"
-          rm -f AuthKey.p8 "build/bin/EldamoApp.zip"
+          xcrun stapler validate "$APP_PATH"
+          spctl --assess --type execute --verbose=4 "$APP_PATH"
 
       - name: Package macOS Application (.dmg)
         if: matrix.os == 'macos-latest'
@@ -131,18 +196,28 @@ jobs:
             "Eldamo-macOS.dmg" \
             "build/bin/Eldamo Desktop.app"
 
-      - name: Sign & Notarize macOS DMG
+      - name: Sign, Notarize & Verify macOS DMG
         if: matrix.os == 'macos-latest'
         run: |
-          codesign --force --sign "Developer ID Application: Hussain Chinoy (RXEF4MXK8Y)" Eldamo-macOS.dmg
+          set -euo pipefail
+          SIGN_ID="Developer ID Application: Hussain Chinoy (RXEF4MXK8Y)"
+          DMG_PATH="Eldamo-macOS.dmg"
+
+          xattr -cr "$DMG_PATH"
+          codesign --force --timestamp --sign "$SIGN_ID" "$DMG_PATH"
+          codesign --verify --strict --verbose=2 "$DMG_PATH"
+
+          trap 'rm -f AuthKey.p8' EXIT
           echo "${{ secrets.APPLE_API_KEY_P8_BASE64 }}" | base64 --decode > AuthKey.p8
-          xcrun notarytool submit Eldamo-macOS.dmg \
+          xcrun notarytool submit "$DMG_PATH" \
             --key AuthKey.p8 \
-            --key-id ${{ secrets.APPLE_API_KEY_ID }} \
-            --issuer ${{ secrets.APPLE_API_ISSUER_ID }} \
+            --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
+            --issuer "${{ secrets.APPLE_API_ISSUER_ID }}" \
             --wait
-          xcrun stapler staple Eldamo-macOS.dmg
-          rm -f AuthKey.p8
+
+          xcrun stapler staple "$DMG_PATH"
+          xcrun stapler validate "$DMG_PATH"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH"
 
       - name: Package Linux Application (.tar.gz)
         if: matrix.os == 'ubuntu-latest'

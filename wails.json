@@ -12,6 +12,10 @@
     "email": "pallando@mithlond.com"
   },
   "info": {
-    "productVersion": "0.2.1"
+    "companyName": "Mithlond",
+    "productName": "Eldamo Desktop",
+    "productVersion": "0.2.2",
+    "copyright": "Copyright © 2026 G. H. Chinoy. All rights reserved.",
+    "comments": "Offline-first desktop lexicon and optional Lexicon Grounded AI assistant for J.R.R. Tolkien's constructed languages."
   }
 }
