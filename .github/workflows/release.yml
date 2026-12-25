@@ -253,6 +253,7 @@ jobs:
       - name: Copy dataset archives from dataset-latest or previous release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TARGET_TAG: ${{ github.ref_name }}
         run: |
           mkdir -p dataset-assets
