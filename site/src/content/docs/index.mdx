@@ -23,8 +23,6 @@ import StartingPoints from '../../components/StartingPoints.astro';
 import searchLight from '../../assets/screenshots/search-light.webp';
 import searchDark from '../../assets/screenshots/search-dark.webp';
 
-<EldamoAttribution />
-
 <figure class="eldamo-shot">
   <div class="theme-shot-light">
     <Image src={searchLight} alt="Eldamo Desktop in light mode showing Lexicon Search for 'star', live Tengwar glyphs, and Entry Details with grouped manuscript attestations" />
@@ -36,6 +34,8 @@ import searchDark from '../../assets/screenshots/search-dark.webp';
     Flagship Search, live Glaemscribe Tengwar rendering, and the docked Entry Details rail with grouped source attestations. Switch site theme in the header to preview Light &amp; Dark modes.
   </figcaption>
 </figure>
+
+<EldamoAttribution />
 
 <div id="download">
   <DownloadSelector showDatabases={false} />
