@@ -44,11 +44,12 @@ type Message struct {
 
 // TurnRequest configures a single generation call against a Provider.
 type TurnRequest struct {
-	Model             string
-	SystemInstruction string
-	Messages          []Message
-	Tools             []ToolDeclaration
-	Temperature       *float32
+	Model              string
+	SystemInstruction  string
+	Messages           []Message
+	Tools              []ToolDeclaration
+	DisableToolCalling bool
+	Temperature        *float32
 }
 
 // StreamChunk represents an incremental token delta emitted during streaming generation.

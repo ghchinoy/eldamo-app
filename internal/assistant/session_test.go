@@ -231,3 +231,81 @@ func TestSessionCancellationPreservesPartialTextWithoutCorruptingHistory(t *test
 		t.Fatalf("HistoryLen after cancelled turn = %d, want 0", sess.HistoryLen())
 	}
 }
+
+func TestSessionFinalSynthesisRoundDisablesToolCalling(t *testing.T) {
+	reg := NewToolRegistry()
+	reg.Register(ToolDeclaration{Name: "local__search_fts", Description: "search"}, func(_ context.Context, _ map[string]any) (map[string]any, []db.WordEntry, error) {
+		return map[string]any{"count": 1}, []db.WordEntry{{PageID: 101, V: "elen", L: "q", Gloss: "star"}}, nil
+	})
+
+	steps := make([]func(context.Context, TurnRequest, func(StreamChunk)) (*TurnResponse, error), 0, MaxToolRounds+1)
+	for range MaxToolRounds {
+		steps = append(steps, func(_ context.Context, req TurnRequest, _ func(StreamChunk)) (*TurnResponse, error) {
+			if req.DisableToolCalling {
+				t.Errorf("expected DisableToolCalling=false during tool rounds")
+			}
+			return &TurnResponse{
+				ToolCalls: []ToolCall{{ID: "c", Name: "local__search_fts", Args: map[string]any{"query": "star"}}},
+			}, nil
+		})
+	}
+	steps = append(steps, func(_ context.Context, req TurnRequest, onChunk func(StreamChunk)) (*TurnResponse, error) {
+		if !req.DisableToolCalling {
+			t.Errorf("expected DisableToolCalling=true on final synthesis round")
+		}
+		if len(req.Tools) != 1 {
+			t.Errorf("expected tool declarations preserved on final round for schema parity, got %d", len(req.Tools))
+		}
+		onChunk(StreamChunk{DeltaText: "Final synthesized answer."})
+		return &TurnResponse{Text: "Final synthesized answer."}, nil
+	})
+
+	sess := NewSession()
+	text, cits, toolsUsed, err := sess.RunTurn(context.Background(), "t-synth", &scriptedProvider{steps: steps}, "gemini-helium", "sys", "star", nil, reg, nil)
+	if err != nil {
+		t.Fatalf("RunTurn failed: %v", err)
+	}
+	if text != "Final synthesized answer." {
+		t.Fatalf("text = %q, want 'Final synthesized answer.'", text)
+	}
+	if len(cits) != 1 || len(toolsUsed) != 1 {
+		t.Fatalf("cits=%d toolsUsed=%d, want 1 and 1", len(cits), len(toolsUsed))
+	}
+}
+
+func TestSessionEmptyFinalResponseReturnsErrorWithoutEmittingDone(t *testing.T) {
+	reg := NewToolRegistry()
+	reg.Register(ToolDeclaration{Name: "local__search_fts", Description: "search"}, func(_ context.Context, _ map[string]any) (map[string]any, []db.WordEntry, error) {
+		return map[string]any{"count": 1}, []db.WordEntry{{PageID: 101, V: "elen", L: "q", Gloss: "star"}}, nil
+	})
+
+	// Simulate a model that keeps returning tool calls with empty text even on the final round.
+	steps := make([]func(context.Context, TurnRequest, func(StreamChunk)) (*TurnResponse, error), MaxToolRounds+1)
+	for i := range steps {
+		steps[i] = func(_ context.Context, _ TurnRequest, _ func(StreamChunk)) (*TurnResponse, error) {
+			return &TurnResponse{
+				ToolCalls: []ToolCall{{ID: "c", Name: "local__search_fts", Args: map[string]any{"query": "star"}}},
+			}, nil
+		}
+	}
+
+	var sawDone bool
+	sess := NewSession()
+	_, cits, toolsUsed, err := sess.RunTurn(context.Background(), "t-empty", &scriptedProvider{steps: steps}, "gemini-helium", "sys", "star", nil, reg, func(ev StreamEvent) {
+		if ev.Type == EventDone {
+			sawDone = true
+		}
+	})
+	if err == nil || !strings.Contains(err.Error(), "no final text") {
+		t.Fatalf("err = %v, want 'no final text' error", err)
+	}
+	if sawDone {
+		t.Fatal("EventDone should not be emitted when final text is empty")
+	}
+	if len(cits) != 1 || len(toolsUsed) != 1 {
+		t.Fatalf("expected collected citations/tools preserved for fallback: cits=%d tools=%d", len(cits), len(toolsUsed))
+	}
+	if sess.HistoryLen() != 0 {
+		t.Fatalf("HistoryLen = %d, want 0 (empty model turn must not pollute history)", sess.HistoryLen())
+	}
+}

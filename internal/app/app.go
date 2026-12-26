@@ -657,7 +657,7 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 	}, nil
 }
 
-const assistantSystemInstruction = "You are the Eldamo Elvish Lexicon Assistant, an expert in J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Adûnaic, Primitive Elvish, Westron, Khuzdul, etc.). You have read-only local__* tools to inspect the offline Eldamo SQLite lexicon (FTS search, semantic search, full entry details, root concordance, and source attestations). Use these tools whenever helpful to verify word forms, roots, cognates, and manuscript citations. Answer concisely, accurately, and politely based on Tolkien's linguistic materials. If a word, name, or concept is not attested in the Eldamo lexicon or in Tolkien's published linguistic writings, state clearly that it is unattested rather than fabricating a form or gloss."
+const assistantSystemInstruction = "You are the Eldamo Elvish Lexicon Assistant, an expert in J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Adûnaic, Primitive Elvish, Westron, Khuzdul, etc.). You have read-only local__* tools to inspect the offline Eldamo SQLite lexicon (FTS search, semantic search, full entry details, root concordance, and source attestations). Use at most 2-3 focused tool calls when helpful to verify word forms, roots, cognates, and manuscript citations, then synthesize a clear, direct final answer in Markdown. Answer concisely, accurately, and politely based on Tolkien's linguistic materials. If a word, name, or concept is not attested in the Eldamo lexicon or in Tolkien's published linguistic writings, state clearly that it is unattested rather than fabricating a form or gloss."
 
 func (a *App) emitAssistantStream(ev assistant.StreamEvent) {
 	if a.ctx != nil {
@@ -762,7 +762,7 @@ func (a *App) StartAssistantTurn(prompt string) (string, error) {
 		defer cancel()
 
 		aiStart := time.Now()
-		_, cits, toolsUsed, runErr := a.assistantSession.RunTurn(
+		finalText, cits, toolsUsed, runErr := a.assistantSession.RunTurn(
 			reqCtx,
 			turnID,
 			provider,
@@ -801,8 +801,9 @@ func (a *App) StartAssistantTurn(prompt string) (string, error) {
 		}
 
 		a.recordActivity("ai", "info",
-			fmt.Sprintf("Lexicon Assistant streamed via %s (%d tools, %d citations, %dms)", geminiModel, len(toolsUsed), len(cits), time.Since(aiStart).Milliseconds()),
+			fmt.Sprintf("Lexicon Assistant streamed via %s (%d chars, %d tools, %d citations, %dms)", geminiModel, len(finalText), len(toolsUsed), len(cits), time.Since(aiStart).Milliseconds()),
 			"model", geminiModel,
+			"chars", len(finalText),
 			"tools", len(toolsUsed),
 			"citations", len(cits),
 			"duration_ms", time.Since(aiStart).Milliseconds(),

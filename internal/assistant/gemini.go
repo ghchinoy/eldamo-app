@@ -159,6 +159,13 @@ func buildGenAIConfig(req TurnRequest) *genai.GenerateContentConfig {
 			})
 		}
 		cfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
+		if req.DisableToolCalling {
+			cfg.ToolConfig = &genai.ToolConfig{
+				FunctionCallingConfig: &genai.FunctionCallingConfig{
+					Mode: genai.FunctionCallingConfigModeNone,
+				},
+			}
+		}
 	}
 	return cfg
 }

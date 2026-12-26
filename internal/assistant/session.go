@@ -163,19 +163,19 @@ func (s *Session) RunTurn(
 			return partial, citations, toolsUsed, err
 		}
 
-		// On the final safety round after MaxToolRounds, disallow further tool calls
-		// so the model produces a grounded final text answer.
-		activeDecls := toolDecls
-		if round == MaxToolRounds {
-			activeDecls = nil
-		}
+		// On the final safety round after MaxToolRounds, keep tool schemas declared
+		// for prior functionCall/functionResponse turns in history, but explicitly
+		// forbid further tool calls (FunctionCallingConfigModeNone) so the model
+		// synthesizes a grounded natural-language answer.
+		disableTools := round == MaxToolRounds
 
 		var roundText strings.Builder
 		resp, err := provider.GenerateStream(turnCtx, TurnRequest{
-			Model:             model,
-			SystemInstruction: systemInstruction,
-			Messages:          workingHistory,
-			Tools:             activeDecls,
+			Model:              model,
+			SystemInstruction:  systemInstruction,
+			Messages:           workingHistory,
+			Tools:              toolDecls,
+			DisableToolCalling: disableTools,
 		}, func(chunk StreamChunk) {
 			if chunk.DeltaText != "" {
 				roundText.WriteString(chunk.DeltaText)
@@ -267,6 +267,9 @@ func (s *Session) RunTurn(
 		finalText := accumulatedText.String()
 		if finalText == "" {
 			finalText = resp.Text
+		}
+		if strings.TrimSpace(finalText) == "" {
+			return "", citations, toolsUsed, fmt.Errorf("model returned no final text after %d tool rounds", round)
 		}
 
 		// Commit only the clean user/model pair into persisted multi-turn history

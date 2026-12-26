@@ -268,3 +268,41 @@ func TestGeminiProviderPreservesThoughtSignatureAcrossToolRound(t *testing.T) {
 		t.Fatalf("expected 2 non-empty model parts in round 2, got %+v", parsedRound2.Contents)
 	}
 }
+
+func TestGeminiProviderDisableToolCallingSetsModeNone(t *testing.T) {
+	var gotBody map[string]any
+	httpClient := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &gotBody)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"content":{"role":"model","parts":[{"text":"Done."}]}}]}`)),
+			}, nil
+		}),
+	}
+
+	provider := NewGeminiProvider(GeminiConfig{
+		APIKeyFunc: func() (string, error) { return "test-key", nil },
+		HTTPClient: httpClient,
+	})
+
+	_, err := provider.Generate(context.Background(), TurnRequest{
+		Model:              "gemini-helium",
+		Messages:           []Message{{Role: RoleUser, Text: "Summarize"}},
+		Tools:              []ToolDeclaration{{Name: "local__search_fts", Description: "search"}},
+		DisableToolCalling: true,
+	})
+	if err != nil {
+		t.Fatalf("Generate failed: %v", err)
+	}
+	if gotBody["tools"] == nil {
+		t.Fatalf("expected tools preserved in body when DisableToolCalling=true")
+	}
+	tc, _ := gotBody["toolConfig"].(map[string]any)
+	fcc, _ := tc["functionCallingConfig"].(map[string]any)
+	if fcc["mode"] != "NONE" {
+		t.Fatalf("toolConfig.functionCallingConfig.mode = %v, want NONE (body=%v)", fcc["mode"], gotBody)
+	}
+}
