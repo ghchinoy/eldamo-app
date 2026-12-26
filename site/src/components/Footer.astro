@@ -1,0 +1,45 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+---
+
+<Default {...Astro.props}><slot /></Default>
+
+<div class="eldamo-site-footer" role="contentinfo" aria-label="Dataset attribution and licensing">
+  <p>
+    Lexicon data by <strong>Paul Strack</strong> at
+    <a href="https://eldamo.org/" target="_blank" rel="noopener noreferrer">Eldamo.org</a>,
+    licensed under
+    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
+    Eldamo Desktop is an independent application (MIT License) indexing
+    <code>eldamo-data.xml</code> into a local SQLite database for offline study.
+  </p>
+</div>
+
+<style>
+  .eldamo-site-footer {
+    margin-top: 2rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--eldamo-border);
+    font-size: 0.83rem;
+    line-height: 1.6;
+    color: var(--sl-color-gray-3);
+  }
+
+  .eldamo-site-footer p {
+    margin: 0;
+  }
+
+  .eldamo-site-footer a {
+    color: var(--sl-color-gray-2);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .eldamo-site-footer a:hover {
+    color: var(--sl-color-accent);
+  }
+
+  .eldamo-site-footer code {
+    font-size: 0.8rem;
+  }
+</style>

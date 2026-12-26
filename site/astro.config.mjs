@@ -17,11 +17,19 @@ export default defineConfig({
       favicon: '/favicon.svg',
       social: [
         {
+          icon: 'open-book',
+          label: 'Eldamo.org (Paul Strack)',
+          href: 'https://eldamo.org/',
+        },
+        {
           icon: 'github',
           label: 'GitHub',
           href: 'https://github.com/ghchinoy/eldamo-app',
         },
       ],
+      components: {
+        Footer: './src/components/Footer.astro',
+      },
       customCss: ['./src/styles/custom.css'],
       credits: false,
       editLink: {
@@ -58,7 +66,7 @@ export default defineConfig({
       plugins: [
         starlightLlmsTxt({
           details:
-            'Eldamo Desktop is an offline-first macOS, Windows, and Linux lexicon app for Tolkien’s languages with optional Gemini semantic search and Lexicon Grounded AI.',
+            'Eldamo Desktop is an offline-first macOS, Windows, and Linux lexicon app for Tolkien’s languages with optional Gemini semantic search and Lexicon Grounded AI. Built on Paul Strack’s Eldamo lexicon (https://eldamo.org/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).',
         }),
       ],
     }),

@@ -1,0 +1,89 @@
+---
+// Prominent upfront CC BY 4.0 attribution banner for Paul Strack's Eldamo lexicon
+---
+
+<aside class="eldamo-attribution" aria-label="Eldamo dataset attribution">
+  <div class="eldamo-attribution-badge">Dataset Attribution · CC BY 4.0</div>
+  <p class="eldamo-attribution-copy">
+    All lexicon entries, glosses, etymologies, and manuscript attestations in Eldamo Desktop come from
+    <a href="https://eldamo.org/" target="_blank" rel="noopener noreferrer"><strong>Eldamo — An Elvish Lexicon</strong></a>
+    by <strong>Paul Strack</strong>, used under the
+    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>
+    license. Eldamo Desktop is an independent offline reader and is not affiliated with or endorsed by Paul Strack.
+  </p>
+  <div class="eldamo-attribution-links">
+    <a class="eldamo-attr-link" href="https://eldamo.org/" target="_blank" rel="noopener noreferrer">
+      Visit eldamo.org ↗
+    </a>
+    <a class="eldamo-attr-link subtle" href="https://github.com/pfstrack/eldamo" target="_blank" rel="noopener noreferrer">
+      Upstream XML dataset ↗
+    </a>
+    <a class="eldamo-attr-link subtle" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
+      CC BY 4.0 License ↗
+    </a>
+  </div>
+</aside>
+
+<style>
+  .eldamo-attribution {
+    margin: 0.5rem 0 1.75rem;
+    padding: 1.1rem 1.35rem;
+    border-radius: 12px;
+    border: 1px solid var(--eldamo-border);
+    border-left: 3px solid var(--eldamo-gold);
+    background: var(--eldamo-surface-card);
+  }
+
+  .eldamo-attribution-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--eldamo-gold);
+    background: var(--eldamo-gold-soft);
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    margin-bottom: 0.55rem;
+  }
+
+  .eldamo-attribution-copy {
+    margin: 0 0 0.75rem;
+    font-size: 0.94rem;
+    line-height: 1.6;
+    color: var(--sl-color-gray-2);
+  }
+
+  .eldamo-attribution-copy a {
+    color: var(--sl-color-accent-high);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .eldamo-attribution-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.1rem;
+    align-items: center;
+  }
+
+  .eldamo-attr-link {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--sl-color-accent);
+    text-decoration: none;
+  }
+
+  .eldamo-attr-link:hover {
+    text-decoration: underline;
+  }
+
+  .eldamo-attr-link.subtle {
+    font-weight: 500;
+    color: var(--sl-color-gray-3);
+  }
+
+  .eldamo-attr-link.subtle:hover {
+    color: var(--sl-color-white);
+  }
+</style>
