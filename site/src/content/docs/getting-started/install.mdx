@@ -5,14 +5,15 @@ description: Download the latest signed macOS DMG, Windows installer, or Linux a
 
 import DownloadSelector from '../../../components/DownloadSelector.astro';
 
-Eldamo Desktop ships as a lightweight native desktop app for **macOS**, **Windows**, and **Linux** (around 10–15 MB). The download picker below automatically selects your operating system and links straight to the latest GitHub Release.
+Eldamo Desktop ships as a lightweight native desktop app for **macOS**, **Windows**, and **Linux** (around 10–20 MB). The download picker below automatically selects your operating system and links straight to the latest GitHub Release.
 
 <DownloadSelector showDatabases={true} />
 
 ## Platform notes
 
 ### macOS
-- **Signed & Apple-notarized:** `Eldamo-macOS.dmg` is signed with a Developer ID certificate and notarized with the ticket stapled directly to `Eldamo Desktop.app`, so Gatekeeper verifies it cleanly even offline.
+- **Universal binary (macOS 12+):** Runs natively on both Apple Silicon (`arm64`) and Intel (`x86_64`) Macs running **macOS 12 (Monterey) or newer**.
+- **Signed & Apple-notarized:** `Eldamo-macOS.dmg` is signed with a Developer ID certificate (Hardened Runtime + secure timestamp) and notarized with the ticket stapled directly to `Eldamo Desktop.app`, so Gatekeeper verifies it cleanly even offline.
 - Drag **Eldamo Desktop** into your `/Applications` folder before launching so updates and settings persist cleanly.
 
 ### Windows

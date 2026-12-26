@@ -25,7 +25,7 @@ An offline-first desktop lexicon and optional AI research companion for J.R.R. T
 Download the latest native desktop installer for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest):
 
 ```bash
-# macOS: Mount the signed & notarized DMG and drag Eldamo Desktop to /Applications
+# macOS (Universal: Apple Silicon & Intel, macOS 12+): Mount the signed & notarized DMG and drag Eldamo Desktop to /Applications
 hdiutil attach Eldamo-macOS.dmg
 
 # Windows: Run Eldamo-Windows-installer.exe
