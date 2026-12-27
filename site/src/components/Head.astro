@@ -1,0 +1,146 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro';
+
+const GA_ID = 'G-4V5QY3GPR3';
+---
+
+<Default {...Astro.props}><slot /></Default>
+
+<script is:inline define:vars={{ GA_ID }}>
+  (function () {
+    var OPT_OUT_KEY = 'eldamo_analytics_optout';
+    var loaded = false;
+
+    function hasBrowserOptOut() {
+      return (
+        navigator.globalPrivacyControl === true ||
+        navigator.doNotTrack === '1' ||
+        window.doNotTrack === '1' ||
+        navigator.msDoNotTrack === '1'
+      );
+    }
+
+    function isUserOptedOut() {
+      try {
+        return localStorage.getItem(OPT_OUT_KEY) === 'true';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isLocalhost() {
+      return (
+        location.hostname === 'localhost' ||
+        location.hostname === '127.0.0.1' ||
+        location.hostname === '[::1]'
+      );
+    }
+
+    function clearGACookies() {
+      try {
+        var cookies = document.cookie ? document.cookie.split(';') : [];
+        var host = location.hostname;
+        var parts = host.split('.');
+        var domains = ['', host];
+        if (parts.length >= 2) {
+          domains.push('.' + host);
+          domains.push('.' + parts.slice(-2).join('.'));
+        }
+        for (var i = 0; i < cookies.length; i++) {
+          var name = cookies[i].split('=')[0].trim();
+          if (name === '_ga' || name.indexOf('_ga_') === 0 || name === '_gid') {
+            for (var d = 0; d < domains.length; d++) {
+              var dom = domains[d] ? '; domain=' + domains[d] : '';
+              document.cookie =
+                name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + dom + '; SameSite=Lax';
+            }
+          }
+        }
+      } catch (e) {
+        // ignore cookie clearing errors
+      }
+    }
+
+    function classifyReleaseAsset(href) {
+      var lower = (href || '').toLowerCase();
+      if (lower.indexOf('macos.dmg') !== -1) return 'macos_dmg';
+      if (lower.indexOf('windows-installer.exe') !== -1) return 'windows_installer';
+      if (lower.indexOf('linux.tar.gz') !== -1) return 'linux_tarball';
+      if (lower.indexOf('eldamo-db-fts.zip') !== -1) return 'db_fts';
+      if (lower.indexOf('eldamo-db.zip') !== -1) return 'db_vectors';
+      return 'release_page';
+    }
+
+    function loadGA() {
+      if (loaded || isLocalhost() || hasBrowserOptOut() || isUserOptedOut()) return;
+      loaded = true;
+      window['ga-disable-' + GA_ID] = false;
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () {
+        window.dataLayer.push(arguments);
+      };
+      window.gtag('js', new Date());
+      window.gtag('config', GA_ID, {
+        anonymize_ip: true,
+        allow_google_signals: false,
+        allow_ad_personalization_signals: false,
+      });
+
+      var script = document.createElement('script');
+      script.async = true;
+      script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID);
+      document.head.appendChild(script);
+    }
+
+    window.eldamoAnalytics = {
+      id: GA_ID,
+      hasBrowserOptOut: hasBrowserOptOut,
+      isUserOptedOut: isUserOptedOut,
+      isEnabled: function () {
+        return !hasBrowserOptOut() && !isUserOptedOut();
+      },
+      setOptOut: function (optOut) {
+        try {
+          if (optOut) {
+            localStorage.setItem(OPT_OUT_KEY, 'true');
+          } else {
+            localStorage.removeItem(OPT_OUT_KEY);
+          }
+        } catch (e) {
+          // ignore storage errors
+        }
+        if (optOut) {
+          window['ga-disable-' + GA_ID] = true;
+          clearGACookies();
+        } else {
+          window['ga-disable-' + GA_ID] = false;
+          loadGA();
+        }
+        window.dispatchEvent(new CustomEvent('eldamo-analytics-change'));
+      },
+    };
+
+    if (hasBrowserOptOut() || isUserOptedOut()) {
+      window['ga-disable-' + GA_ID] = true;
+    } else {
+      loadGA();
+    }
+
+    document.addEventListener(
+      'click',
+      function (ev) {
+        if (typeof window.gtag !== 'function' || !window.eldamoAnalytics.isEnabled()) return;
+        var target = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+        if (!target) return;
+        var href = target.getAttribute('href') || '';
+        if (href.indexOf('github.com/ghchinoy/eldamo-app/releases') !== -1) {
+          window.gtag('event', 'download_app', {
+            asset_type: classifyReleaseAsset(href),
+            link_url: href,
+          });
+        }
+      },
+      { passive: true }
+    );
+  })();
+</script>

@@ -1,10 +1,13 @@
 ---
 import Default from '@astrojs/starlight/components/Footer.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const privacyUrl = `${base}/advanced/offline-privacy/#documentation-website-analytics`;
 ---
 
 <Default {...Astro.props}><slot /></Default>
 
-<div class="eldamo-site-footer" role="contentinfo" aria-label="Dataset attribution and licensing">
+<div class="eldamo-site-footer" role="contentinfo" aria-label="Dataset attribution, licensing, and privacy">
   <p>
     Lexicon data by <strong>Paul Strack</strong> at{' '}
     <a href="https://eldamo.org/" target="_blank" rel="noopener noreferrer">Eldamo.org</a>, licensed under{' '}
@@ -12,7 +15,54 @@ import Default from '@astrojs/starlight/components/Footer.astro';
     Eldamo Desktop is an independent application (MIT License) indexing{' '}
     <code>eldamo-data.xml</code> into a local SQLite database for offline study.
   </p>
+  <p class="eldamo-privacy-bar">
+    <span>Desktop app: zero telemetry.</span>{' '}
+    <span aria-hidden="true">·</span>{' '}
+    <span id="eldamo-analytics-status">Docs analytics: optional</span>{' '}
+    <button
+      id="eldamo-analytics-toggle"
+      type="button"
+      class="eldamo-analytics-btn"
+      hidden
+    >
+      Opt out
+    </button>{' '}
+    <span aria-hidden="true">·</span>{' '}
+    <a href={privacyUrl}>Privacy model</a>
+  </p>
 </div>
+
+<script is:inline>
+  (function () {
+    var statusEl = document.getElementById('eldamo-analytics-status');
+    var btnEl = document.getElementById('eldamo-analytics-toggle');
+    if (!statusEl || !btnEl || !window.eldamoAnalytics) return;
+
+    function syncUI() {
+      var api = window.eldamoAnalytics;
+      if (api.hasBrowserOptOut()) {
+        statusEl.textContent = 'Docs analytics: Off (browser GPC / Do Not Track respected)';
+        btnEl.hidden = true;
+      } else if (api.isUserOptedOut()) {
+        statusEl.textContent = 'Docs analytics: Opted out';
+        btnEl.textContent = 'Re-enable';
+        btnEl.hidden = false;
+      } else {
+        statusEl.textContent = 'Docs analytics: Active';
+        btnEl.textContent = 'Opt out';
+        btnEl.hidden = false;
+      }
+    }
+
+    btnEl.addEventListener('click', function () {
+      var api = window.eldamoAnalytics;
+      api.setOptOut(!api.isUserOptedOut());
+    });
+
+    window.addEventListener('eldamo-analytics-change', syncUI);
+    syncUI();
+  })();
+</script>
 
 <style>
   .eldamo-site-footer {
@@ -22,6 +72,9 @@ import Default from '@astrojs/starlight/components/Footer.astro';
     font-size: 0.83rem;
     line-height: 1.6;
     color: var(--sl-color-gray-3);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
   }
 
   .eldamo-site-footer p {
@@ -40,5 +93,34 @@ import Default from '@astrojs/starlight/components/Footer.astro';
 
   .eldamo-site-footer code {
     font-size: 0.8rem;
+  }
+
+  .eldamo-privacy-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.78rem;
+    color: var(--sl-color-gray-3);
+  }
+
+  .eldamo-analytics-btn {
+    appearance: none;
+    background: transparent;
+    border: 1px solid var(--eldamo-border);
+    border-radius: 999px;
+    padding: 0.12rem 0.6rem;
+    font: inherit;
+    font-size: 0.75rem;
+    color: var(--sl-color-gray-2);
+    cursor: pointer;
+    transition: border-color 140ms ease, color 140ms ease;
+  }
+
+  .eldamo-analytics-btn:hover,
+  .eldamo-analytics-btn:focus-visible {
+    border-color: var(--sl-color-accent);
+    color: var(--sl-color-accent);
+    outline: none;
   }
 </style>

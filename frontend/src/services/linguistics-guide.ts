@@ -22,6 +22,11 @@ export interface LinguisticConceptGuide {
 
 const DOCS_BASE = "https://ghchinoy.github.io/eldamo-app";
 
+function docsUrl(path: string, topic: LinguisticTopicId, hash = ""): string {
+  const utm = `utm_source=eldamo-desktop&utm_medium=concept-hint&utm_content=${encodeURIComponent(topic)}`;
+  return `${DOCS_BASE}${path}?${utm}${hash ? `#${hash}` : ""}`;
+}
+
 export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGuide> = {
   prosody: {
     id: "prosody",
@@ -32,7 +37,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
       "Read the CAPITALIZED syllable with primary emphasis. In 3+ syllable words, a Heavy second-to-last syllable (long vowel, diphthong, or closing consonant) attracts stress; otherwise stress falls one syllable earlier.",
     example:
       'Quenya EL·da·mar stresses the first syllable (penultimate "da" is Light), while Sindarin im·LAD·ris stresses "lad" (Heavy closed syllable).',
-    guideUrl: `${DOCS_BASE}/linguistics/prosody-stress/`,
+    guideUrl: docsUrl("/linguistics/prosody-stress/", "prosody"),
   },
   "compound-elements": {
     id: "compound-elements",
@@ -42,7 +47,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Click any element chip to jump straight to its root entry and see how each piece contributes to the whole word.",
     example: 'Sindarin Aragorn = ar(a)- ("noble") + gorn¹ ("revered / valour").',
-    guideUrl: `${DOCS_BASE}/linguistics/morphology-compounds/#compound-elements`,
+    guideUrl: docsUrl("/linguistics/morphology-compounds/", "compound-elements", "compound-elements"),
   },
   "used-in-compounds": {
     id: "used-in-compounds",
@@ -52,7 +57,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Use this to discover recurring naming patterns across Middle-earth or check how Tolkien combined this stem in real compounds.",
     example: 'Quenya elen ("star") appears inside Elenna, Elenwë, and Elendil.',
-    guideUrl: `${DOCS_BASE}/linguistics/morphology-compounds/#used-in-compounds`,
+    guideUrl: docsUrl("/linguistics/morphology-compounds/", "used-in-compounds", "used-in-compounds"),
   },
   inflections: {
     id: "inflections",
@@ -62,7 +67,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Compare the grammatical label (e.g. plural, past) with the attested surface form and manuscript source before composing new phrases.",
     example: 'Quenya elen ("star") inflects to eleni (plural "stars") and elenna (allative "starwards").',
-    guideUrl: `${DOCS_BASE}/linguistics/morphology-compounds/#attested-inflections`,
+    guideUrl: docsUrl("/linguistics/morphology-compounds/", "inflections", "attested-inflections"),
   },
   "sound-laws": {
     id: "sound-laws",
@@ -72,7 +77,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Click any sound-law badge on an entry to read Paul Strack’s rule notes, or use the Sound-Law Explorer in Concordance to browse every attested word demonstrating a sound change.",
     example: 'Quenya [ae] → [ē] shifts earlier maena to mēna; Sindarin final vowel shortening turns Primitive *arān into aran.',
-    guideUrl: `${DOCS_BASE}/linguistics/sound-laws-cognates/#diachronic-sound-laws`,
+    guideUrl: docsUrl("/linguistics/sound-laws-cognates/", "sound-laws", "diachronic-sound-laws"),
   },
   derivations: {
     id: "derivations",
@@ -82,7 +87,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Follow linked ancestor forms upward to see the shared root behind seemingly different Quenya and Sindarin words.",
     example: 'Primitive *parmā ("skin, bark, book") develops into Quenya parma ("book").',
-    guideUrl: `${DOCS_BASE}/linguistics/sound-laws-cognates/#etymological-derivations`,
+    guideUrl: docsUrl("/linguistics/sound-laws-cognates/", "derivations", "etymological-derivations"),
   },
   cognates: {
     id: "cognates",
@@ -92,7 +97,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Click a cognate to compare how Quenya, Sindarin, Telerin, or Noldorin diverged in sound and meaning, or open the Cognate Matrix to compare all dialects side by side.",
     example: 'Quenya elen ("star") is cognate with Sindarin êl ("star").',
-    guideUrl: `${DOCS_BASE}/linguistics/sound-laws-cognates/#cross-language-cognates`,
+    guideUrl: docsUrl("/linguistics/sound-laws-cognates/", "cognates", "cross-language-cognates"),
   },
   relations: {
     id: "relations",
@@ -102,7 +107,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Use 'combine' and 'deprecated' links to see how Tolkien revised a word between the 1910s, 1930s, and 1950s–70s.",
     example: 'Middle-period Noldorin caras ("city") combines into Late-period Sindarin caras.',
-    guideUrl: `${DOCS_BASE}/linguistics/sound-laws-cognates/#cross-period-links`,
+    guideUrl: docsUrl("/linguistics/sound-laws-cognates/", "relations", "cross-period-links"),
   },
   stratigraphy: {
     id: "stratigraphy",
@@ -112,7 +117,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Filter to 'Late' + 'Attested Tolkien Only' for canonical LotR-era scholarship, or include Neo-Elvish when writing modern Elvish prose.",
     example: "Filtering 'Attested Tolkien Only' hides fan-coined Neo-Elvish (!) and deleted (-) entries.",
-    guideUrl: `${DOCS_BASE}/linguistics/sound-laws-cognates/#conceptual-periods-and-reliability`,
+    guideUrl: docsUrl("/linguistics/sound-laws-cognates/", "stratigraphy", "conceptual-periods-and-reliability"),
   },
   attestations: {
     id: "attestations",
@@ -122,7 +127,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Hover any source pill for its full bibliographic citation, or click it to explore other words attested in the same work.",
     example: "PE17/67 refers to Parma Eldalamberon issue 17, page 67.",
-    guideUrl: `${DOCS_BASE}/advanced/etymology-concordance/#source-attestations`,
+    guideUrl: docsUrl("/advanced/etymology-concordance/", "attestations", "source-attestations"),
   },
   citations: {
     id: "citations",
@@ -132,7 +137,7 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     howToUse:
       "Copy Markdown for notes or forum posts, Plain Text for essays, or BibTeX for academic papers — or open the canonical entry directly on Eldamo.org.",
     example: 'Strack, Paul. Eldamo (v0.8.14), "elen" (q, "star"), citing LotR/0377.3306, PE17/067.',
-    guideUrl: `${DOCS_BASE}/advanced/etymology-concordance/#scholarly-citations-and-reference-links`,
+    guideUrl: docsUrl("/advanced/etymology-concordance/", "citations", "scholarly-citations-and-reference-links"),
   },
 };
 

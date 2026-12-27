@@ -28,3 +28,11 @@ If you choose the **Offline / Non-AI Database** (`eldamo-db-fts.zip`) and toggle
 - **Lexicon database:** Stored locally in your OS application support directory (`eldamo.db`).
 - **Gemini API key (optional):** Stored locally in `gemini.key` with `0600` owner-only file permissions and transmitted solely via the `x-goog-api-key` HTTPS header (never in URL query parameters).
 - **Structured logs & diagnostics:** Every log line and **Copy Diagnostics** report passes through an automatic redaction filter that strips Google API keys (`AIza...`), bearer tokens, and sensitive attribute names before writing to disk or clipboard.
+
+## Documentation website analytics
+
+While the **installed Eldamo Desktop application** contains **zero analytics or telemetry**, this public documentation website (`ghchinoy.github.io/eldamo-app`) uses optional **Google Analytics 4** (`G-4V5QY3GPR3`, with Google Signals and ad personalization disabled) to understand which guides and OS downloads are most helpful.
+
+- **Browser privacy signals respected automatically:** If your browser sends **Global Privacy Control (GPC)** or **Do Not Track (DNT)**, the analytics script never loads.
+- **One-click opt-out:** Click **Opt out** in the footer of any documentation page to disable analytics persistently in `localStorage`, activate `ga-disable`, and clear `_ga` cookies immediately.
+- **In-app guide links:** When you explicitly click a **Read guide ↗** link inside Eldamo Desktop, the URL opened in your browser includes a non-personal campaign tag (`utm_source=eldamo-desktop`) so we can see which linguistics guides readers open most often. The desktop app itself never phones home.
