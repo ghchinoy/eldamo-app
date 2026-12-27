@@ -75,6 +75,10 @@ func (f *fakeLexiconStore) GetCognateMatrix(pageID int64) (*db.CognateMatrix, er
 	}, nil
 }
 
+func (f *fakeLexiconStore) ListPhoneticRules(_ *string, _ *string, _ int) ([]db.PhoneticRuleSummary, error) {
+	return []db.PhoneticRuleSummary{{RulePageID: 500, Lang: "q", Title: "[ae] became [ē]", RuleFrom: "ae", RuleTo: "ē", ExampleCount: 12}}, nil
+}
+
 type scriptedProvider struct {
 	steps []func(ctx context.Context, req TurnRequest, onChunk func(StreamChunk)) (*TurnResponse, error)
 	calls int
@@ -105,16 +109,16 @@ func TestSessionToolLoopAndCitationDeduplication(t *testing.T) {
 		return store.SearchFTS(query, nil, nil, limit)
 	})
 
-	if len(reg.Declarations()) != 8 {
-		t.Fatalf("registered tools = %d, want 8", len(reg.Declarations()))
+	if len(reg.Declarations()) != 9 {
+		t.Fatalf("registered tools = %d, want 9", len(reg.Declarations()))
 	}
 
 	provider := &scriptedProvider{
 		steps: []func(context.Context, TurnRequest, func(StreamChunk)) (*TurnResponse, error){
 			// Round 1: model invokes local__search_fts and local__get_entry (overlapping page_id 101)
 			func(_ context.Context, req TurnRequest, _ func(StreamChunk)) (*TurnResponse, error) {
-				if len(req.Tools) != 8 {
-					t.Errorf("round 1 tool count = %d, want 8", len(req.Tools))
+				if len(req.Tools) != 9 {
+					t.Errorf("round 1 tool count = %d, want 9", len(req.Tools))
 				}
 				return &TurnResponse{
 					ToolCalls: []ToolCall{

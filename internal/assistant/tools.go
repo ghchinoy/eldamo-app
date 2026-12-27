@@ -28,6 +28,7 @@ type LexiconStore interface {
 	GetAttestationsBySource(source string, page, pageSize int) (db.BrowseResult, error)
 	GetCompoundsByElement(elementV string, lang *string, page, pageSize int) (db.BrowseResult, error)
 	GetCognateMatrix(pageID int64) (*db.CognateMatrix, error)
+	ListPhoneticRules(lang *string, query *string, limit int) ([]db.PhoneticRuleSummary, error)
 }
 
 // ToolHandler executes a single tool call and returns structured response data plus any cited WordEntries.
@@ -250,6 +251,27 @@ func RegisterLocalLexiconTools(
 			usedIn = append(usedIn, map[string]any{"page_id": u.PageID, "v": u.V, "l": u.L, "gloss": u.Gloss})
 		}
 
+		soundChanges := make([]map[string]any, 0, min(len(detail.SoundChanges), 12))
+		for i, sc := range detail.SoundChanges {
+			if i >= 12 {
+				break
+			}
+			m := map[string]any{
+				"start_stage":  sc.StartStage,
+				"result_stage": sc.ResultStage,
+				"rule_from":    sc.RuleFrom,
+				"rule_to":      sc.RuleTo,
+				"rule_lang":    sc.RuleLang,
+			}
+			if sc.RuleTitle != "" {
+				m["rule_title"] = sc.RuleTitle
+			}
+			if sc.RulePageID != nil {
+				m["rule_page_id"] = *sc.RulePageID
+			}
+			soundChanges = append(soundChanges, m)
+		}
+
 		out := map[string]any{
 			"found":             true,
 			"page_id":           detail.Entry.PageID,
@@ -263,6 +285,7 @@ func RegisterLocalLexiconTools(
 			"used_in_compounds": usedIn,
 			"used_in_count":     detail.UsedInCount,
 			"inflections":       infs,
+			"sound_changes":     soundChanges,
 			"derivations":       derivs,
 			"cognates":          cogs,
 			"children":          children,
@@ -423,6 +446,33 @@ func RegisterLocalLexiconTools(
 			"count":       len(matrix.Rows),
 			"rows":        rows,
 		}, cits, nil
+	})
+
+	reg.Register(ToolDeclaration{
+		Name:        "local__list_sound_laws",
+		Description: "Search historical phonological sound-change laws in Eldamo (e.g. vowel shortening, lenition, consonant assimilation) filtered by language and keyword.",
+		ParametersJSONSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"lang":  map[string]any{"type": "string", "description": "Optional Eldamo language code (e.g. 'q', 's', 'p', 'ad')."},
+				"query": map[string]any{"type": "string", "description": "Optional keyword or sound pattern (e.g. 'vowel', 'lenition', 'ae', 'nd')."},
+				"limit": map[string]any{"type": "integer", "description": "Maximum rules to return (1-15, default 8)."},
+			},
+		},
+	}, func(_ context.Context, args map[string]any) (map[string]any, []db.WordEntry, error) {
+		var langPtr, queryPtr *string
+		if lang := strings.TrimSpace(stringArg(args, "lang")); lang != "" {
+			langPtr = &lang
+		}
+		if q := strings.TrimSpace(stringArg(args, "query")); q != "" {
+			queryPtr = &q
+		}
+		limit := clampLimit(intArg(args, "limit", defaultToolLimit))
+		rules, err := store.ListPhoneticRules(langPtr, queryPtr, limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		return map[string]any{"count": len(rules), "rules": rules}, nil, nil
 	})
 }
 

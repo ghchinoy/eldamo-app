@@ -45,6 +45,7 @@ function formatToolLabel(name: string): string {
     local__find_compounds_by_element: "Compound Element Lookup",
     local__analyze_prosody: "Syllable & Stress Analysis",
     local__compare_cognates: "Cognate Matrix",
+    local__list_sound_laws: "Sound-Law Lookup",
   };
   return labels[name] || name;
 }

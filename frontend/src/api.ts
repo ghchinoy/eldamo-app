@@ -92,6 +92,46 @@ export interface CognateMatrix {
   rows: CognateMatrixRow[];
 }
 
+export interface WordSoundChange {
+  deriv_source_v?: string;
+  start_stage?: string;
+  rule_lang: string;
+  rule_from?: string;
+  rule_to: string;
+  result_stage: string;
+  step_order: number;
+  ref_source?: string;
+  rule_page_id?: number;
+  rule_title?: string;
+}
+
+export interface PhoneticRuleSummary {
+  rule_page_id: number;
+  lang: string;
+  title: string;
+  rule_from: string;
+  rule_to: string;
+  example_count: number;
+}
+
+export interface SoundLawExample {
+  entry: WordEntry;
+  deriv_source_v?: string;
+  start_stage?: string;
+  result_stage: string;
+  rule_from?: string;
+  rule_to: string;
+  ref_source?: string;
+}
+
+export interface SoundLawExamplesResult {
+  rule?: PhoneticRuleSummary;
+  examples: SoundLawExample[];
+  total_count: number;
+  page: number;
+  page_size: number;
+}
+
 export interface SourceDefinition {
   prefix: string;
   name: string;
@@ -122,6 +162,7 @@ export interface FullEntryDetail {
   used_in_count?: number;
   inflections?: WordInflection[];
   relations?: WordRelation[];
+  sound_changes?: WordSoundChange[];
   source_defs?: Record<string, SourceDefinition>;
   eldamo_url?: string;
 }
@@ -325,6 +366,13 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     }
     if (cmd === "get_source_definitions") {
       return (await app.GetSourceDefinitions()) as T;
+    }
+    if (cmd === "list_phonetic_rules") {
+      return (await app.ListPhoneticRules(args?.lang ?? null, args?.query ?? null, args?.limit ?? null)) as T;
+    }
+    if (cmd === "get_sound_law_examples") {
+      const pid = Number(args?.rule_page_id ?? args?.rulePageId);
+      return (await app.GetSoundLawExamples(pid, args?.page ?? null, args?.page_size ?? args?.pageSize ?? null)) as T;
     }
     if (cmd === "get_entry") {
       const pid = Number(args?.page_id ?? args?.pageId);

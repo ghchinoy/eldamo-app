@@ -3,6 +3,7 @@ export type LinguisticTopicId =
   | "compound-elements"
   | "used-in-compounds"
   | "inflections"
+  | "sound-laws"
   | "derivations"
   | "cognates"
   | "relations"
@@ -62,6 +63,16 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
       "Compare the grammatical label (e.g. plural, past) with the attested surface form and manuscript source before composing new phrases.",
     example: 'Quenya elen ("star") inflects to eleni (plural "stars") and elenna (allative "starwards").',
     guideUrl: `${DOCS_BASE}/getting-started/reading-entries/`,
+  },
+  "sound-laws": {
+    id: "sound-laws",
+    title: "Diachronic Sound Laws (Historical Phonology)",
+    whatItIs:
+      "Regular historical sound-change rules explaining how ancestral Primitive Elvish sounds systematically shifted over millennia into Quenya, Sindarin, Telerin, and Adûnaic.",
+    howToUse:
+      "Click any sound-law badge on an entry to read Paul Strack’s rule notes, or use the Sound-Law Explorer in Concordance to browse every attested word demonstrating a sound change.",
+    example: 'Quenya [ae] → [ē] shifts earlier maena to mēna; Sindarin final vowel shortening turns Primitive *arān into aran.',
+    guideUrl: `${DOCS_BASE}/advanced/etymology-concordance/`,
   },
   derivations: {
     id: "derivations",

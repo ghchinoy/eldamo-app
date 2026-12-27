@@ -335,3 +335,87 @@ func TestParseSourcesXMLAndEntryCitations(t *testing.T) {
 		t.Errorf("CiteTolkienURL = %q, want cite.digitaltolkien.com", cites.CiteTolkienURL)
 	}
 }
+
+func TestParsePhonologyXMLAndSoundLawQueries(t *testing.T) {
+	xmlSample := `<?xml version="1.0" encoding="UTF-8"?>
+<word-data version="0.8.14">
+  <word l="q" v="[ae], [ao] generally became [ē], [ō]" speech="phonetic-rule" page-id="9001">
+    <rule l="q" rule="ē" from="ae" />
+    <rule l="q" rule="ō" from="ao" />
+  </word>
+  <word l="q" v="mēna" speech="n" page-id="9002" gloss="region">
+    <ref source="PE17/99" v="mēna" gloss="region">
+      <deriv v="maenā" source="PE17/99">
+        <rule-start stage="maena" />
+        <rule-example l="q" from="ae" rule="ē" stage="mēna" />
+      </deriv>
+    </ref>
+  </word>
+</word-data>`
+
+	rules, changes, err := ParsePhonologyXML([]byte(xmlSample))
+	if err != nil {
+		t.Fatalf("ParsePhonologyXML failed: %v", err)
+	}
+	if len(rules) != 2 || len(changes) != 1 {
+		t.Fatalf("got %d rules, %d changes; want 2 and 1", len(rules), len(changes))
+	}
+	if changes[0].StartStage != "maena" || changes[0].ResultStage != "mēna" || changes[0].RuleFrom != "ae" || changes[0].RuleTo != "ē" {
+		t.Errorf("unexpected sound change: %+v", changes[0])
+	}
+
+	dbPath := filepath.Join(t.TempDir(), "phon.db")
+	raw, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	_, err = raw.Exec(`
+		CREATE TABLE words (
+			page_id INTEGER PRIMARY KEY, v TEXT NOT NULL, l TEXT NOT NULL, speech TEXT, gloss TEXT,
+			cat TEXT, mark TEXT, stem TEXT, from_v TEXT, tengwar TEXT, orthography TEXT,
+			parent_page_id INTEGER, notes_raw TEXT, notes_clean TEXT, search_document TEXT
+		);
+		CREATE TABLE word_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source TEXT NOT NULL, v TEXT, gloss TEXT);
+		CREATE TABLE word_derivations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source_v TEXT NOT NULL, source_lang TEXT, ref_source TEXT);
+		CREATE TABLE word_cognates (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, cognate_v TEXT NOT NULL, cognate_lang TEXT, ref_source TEXT);
+		CREATE TABLE phonetic_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, rule_page_id INTEGER NOT NULL, lang TEXT NOT NULL, rule_from TEXT NOT NULL, rule_to TEXT NOT NULL, title TEXT NOT NULL);
+		CREATE TABLE word_sound_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, deriv_source_v TEXT, start_stage TEXT, rule_lang TEXT NOT NULL, rule_from TEXT, rule_to TEXT NOT NULL, result_stage TEXT NOT NULL, step_order INTEGER DEFAULT 0, ref_source TEXT);
+
+		INSERT INTO words (page_id, v, l, speech, gloss) VALUES
+			(9001, '[ae], [ao] generally became [ē], [ō]', 'q', 'phonetic-rule', ''),
+			(9002, 'mēna', 'q', 'n', 'region');
+		INSERT INTO phonetic_rules (rule_page_id, lang, rule_from, rule_to, title) VALUES
+			(9001, 'q', 'ae', 'ē', '[ae], [ao] generally became [ē], [ō]');
+		INSERT INTO word_sound_changes (page_id, deriv_source_v, start_stage, rule_lang, rule_from, rule_to, result_stage, step_order, ref_source) VALUES
+			(9002, 'maenā', 'maena', 'q', 'ae', 'ē', 'mēna', 0, 'PE17/99');
+	`)
+	if err != nil {
+		t.Fatalf("seed db: %v", err)
+	}
+	_ = raw.Close()
+
+	d, err := NewDatabase(dbPath)
+	if err != nil {
+		t.Fatalf("NewDatabase: %v", err)
+	}
+	defer func() { _ = d.Close() }()
+
+	detail, err := d.GetFullEntry(9002)
+	if err != nil || detail == nil || len(detail.SoundChanges) != 1 {
+		t.Fatalf("GetFullEntry sound changes = %+v, err=%v", detail, err)
+	}
+	if detail.SoundChanges[0].RulePageID == nil || *detail.SoundChanges[0].RulePageID != 9001 {
+		t.Errorf("sound change rule link failed: %+v", detail.SoundChanges[0])
+	}
+
+	langQ := "q"
+	listed, err := d.ListPhoneticRules(&langQ, nil, 20)
+	if err != nil || len(listed) != 1 || listed[0].ExampleCount != 1 {
+		t.Fatalf("ListPhoneticRules = (%+v, %v), want 1 rule with 1 example", listed, err)
+	}
+
+	exs, err := d.GetSoundLawExamples(9001, 1, 20)
+	if err != nil || exs.TotalCount != 1 || len(exs.Examples) != 1 || exs.Examples[0].Entry.V != "mēna" {
+		t.Fatalf("GetSoundLawExamples = (%+v, %v), want mēna", exs, err)
+	}
+}

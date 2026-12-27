@@ -26,6 +26,9 @@ import {
   ProgressEvent,
   NotificationEvent,
   CategoryGroup,
+  PhoneticRuleSummary,
+  SoundLawExample,
+  SoundLawExamplesResult,
   SourceMeta,
 } from "../api";
 import "./header";
@@ -80,12 +83,17 @@ export class EldamoApp extends LitElement {
   @state() private selectedCategoryID = "";
   @state() private domainEntries: WordEntry[] = [];
 
-  // Concordance state
+  // Concordance & Sound-Law Explorer state
   @state() private sourcesList: SourceMeta[] = [];
-  @state() private concordanceMode: "root" | "source" = "root";
+  @state() private concordanceMode: "root" | "source" | "sound-laws" = "root";
   @state() private concordanceRoot = "KAL";
   @state() private concordanceSource = "PE17";
   @state() private concordanceEntries: WordEntry[] = [];
+  @state() private phoneticRules: PhoneticRuleSummary[] = [];
+  @state() private soundLawLang = "q";
+  @state() private soundLawQuery = "";
+  @state() private selectedSoundLawID = 0;
+  @state() private soundLawExamples: SoundLawExample[] = [];
 
   // Common & DB state
   @state() private languages: Array<{ id: string; name: string; era?: string }> = [];
@@ -240,6 +248,27 @@ export class EldamoApp extends LitElement {
       display: flex;
       flex-direction: column;
       gap: var(--lustrous-space-m);
+    }
+
+    .sound-law-item {
+      display: flex;
+      flex-direction: column;
+      gap: var(--lustrous-space-xs);
+    }
+
+    .sound-shift-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--lustrous-space-s);
+      flex-wrap: wrap;
+      padding-inline: var(--lustrous-space-s);
+      font-size: 0.78rem;
+      color: var(--lustrous-color-on-surface-variant);
+    }
+
+    .sound-shift-stage {
+      font-family: var(--lustrous-font-code);
+      color: var(--eldamo-gold-bright);
     }
 
     .no-results {
@@ -419,9 +448,77 @@ export class EldamoApp extends LitElement {
     }
   }
 
+  private async loadPhoneticRules(lang = this.soundLawLang, query = this.soundLawQuery) {
+    try {
+      const rules = await invokeApi<PhoneticRuleSummary[]>("list_phonetic_rules", {
+        lang: lang || null,
+        query: query || null,
+        limit: 150,
+      });
+      this.phoneticRules = Array.isArray(rules) ? rules : [];
+      if (this.phoneticRules.length > 0) {
+        const stillValid = this.phoneticRules.some((r) => r.rule_page_id === this.selectedSoundLawID);
+        if (!stillValid) {
+          this.selectedSoundLawID = this.phoneticRules[0].rule_page_id;
+        }
+        if (this.concordanceMode === "sound-laws") {
+          this.executeSoundLawExamples(this.selectedSoundLawID);
+        }
+      } else {
+        this.selectedSoundLawID = 0;
+        this.soundLawExamples = [];
+      }
+    } catch (e) {
+      console.warn("Error loading phonetic rules:", e);
+    }
+  }
+
+  private async executeSoundLawExamples(rulePageID: number) {
+    if (!rulePageID) {
+      this.soundLawExamples = [];
+      return;
+    }
+    const seq = ++this.concordanceSeq;
+    this.loading = true;
+    this.soundLawExamples = [];
+    try {
+      const res = await invokeApi<SoundLawExamplesResult>("get_sound_law_examples", {
+        rule_page_id: rulePageID,
+        page: 1,
+        page_size: 50,
+      });
+      if (seq !== this.concordanceSeq) return;
+      this.soundLawExamples = Array.isArray(res?.examples) ? res.examples : [];
+    } catch (e) {
+      if (seq !== this.concordanceSeq) return;
+      console.error("Sound-law examples error:", e);
+    } finally {
+      if (seq === this.concordanceSeq) {
+        this.loading = false;
+      }
+    }
+  }
+
+  private handleSoundLawFilterChange(e: CustomEvent<{ lang: string; query: string }>) {
+    this.soundLawLang = e.detail.lang;
+    this.soundLawQuery = e.detail.query;
+    this.loadPhoneticRules(this.soundLawLang, this.soundLawQuery);
+  }
+
   private handleConcordanceChange(e: CustomEvent) {
-    const { mode, query } = e.detail;
+    const { mode, query, rulePageID } = e.detail;
     this.concordanceMode = mode;
+    if (mode === "sound-laws") {
+      if (rulePageID) {
+        this.selectedSoundLawID = rulePageID;
+        this.executeSoundLawExamples(rulePageID);
+      } else if (this.phoneticRules.length === 0) {
+        this.loadPhoneticRules(this.soundLawLang, this.soundLawQuery);
+      } else if (this.selectedSoundLawID) {
+        this.executeSoundLawExamples(this.selectedSoundLawID);
+      }
+      return;
+    }
     if (mode === "root") {
       this.concordanceRoot = query;
     } else {
@@ -799,10 +896,17 @@ export class EldamoApp extends LitElement {
                       : html`
                           <eldamo-concordance-bar
                             .sources=${this.sourcesList}
+                            .phoneticRules=${this.phoneticRules}
+                            .languages=${this.languages}
                             .mode=${this.concordanceMode}
                             .rootQuery=${this.concordanceRoot}
                             .selectedSource=${this.concordanceSource}
+                            .soundLawLang=${this.soundLawLang}
+                            .soundLawQuery=${this.soundLawQuery}
+                            .selectedSoundLawID=${this.selectedSoundLawID}
                             @concordance-change=${this.handleConcordanceChange}
+                            @sound-law-filter-change=${this.handleSoundLawFilterChange}
+                            @select-entry=${this.handleSelectEntry}
                           ></eldamo-concordance-bar>
                         `}
                   </div>
@@ -884,7 +988,7 @@ export class EldamoApp extends LitElement {
                   `
                 : ""}
 
-              ${!this.loading && this.viewMode === "concordance" && this.concordanceEntries.length > 0
+              ${!this.loading && this.viewMode === "concordance" && this.concordanceMode !== "sound-laws" && this.concordanceEntries.length > 0
                 ? html`
                     <div class="results-grid">
                       ${this.concordanceEntries.map(
@@ -894,6 +998,33 @@ export class EldamoApp extends LitElement {
                             .showScore=${false}
                             @select-entry=${this.handleSelectEntry}
                           ></eldamo-result-card>
+                        `
+                      )}
+                    </div>
+                  `
+                : ""}
+
+              ${!this.loading && this.viewMode === "concordance" && this.concordanceMode === "sound-laws" && this.soundLawExamples.length > 0
+                ? html`
+                    <div class="results-grid">
+                      ${this.soundLawExamples.map(
+                        (ex) => html`
+                          <div class="sound-law-item">
+                            <div class="sound-shift-strip">
+                              <span class="sound-shift-stage">
+                                ${ex.start_stage ? `${ex.start_stage} → ` : ""}${ex.result_stage}
+                              </span>
+                              <span>
+                                (${ex.rule_from ? `${ex.rule_from} → ${ex.rule_to}` : ex.rule_to})
+                              </span>
+                              ${ex.ref_source ? html`<span>[${ex.ref_source}]</span>` : ""}
+                            </div>
+                            <eldamo-result-card
+                              .result=${{ entry: ex.entry, score: 0 }}
+                              .showScore=${false}
+                              @select-entry=${this.handleSelectEntry}
+                            ></eldamo-result-card>
+                          </div>
                         `
                       )}
                     </div>
@@ -933,7 +1064,9 @@ export class EldamoApp extends LitElement {
               ((this.viewMode === "search" && this.searchResults.length === 0 && this.currentQuery) ||
                 (this.viewMode === "browse" && this.browseEntries.length === 0) ||
                 (this.viewMode === "domain" && this.domainEntries.length === 0) ||
-                (this.viewMode === "concordance" && this.concordanceEntries.length === 0)) &&
+                (this.viewMode === "concordance" &&
+                  ((this.concordanceMode !== "sound-laws" && this.concordanceEntries.length === 0) ||
+                    (this.concordanceMode === "sound-laws" && this.soundLawExamples.length === 0)))) &&
               !this.dbMissing
                 ? (() => {
                     const filteredByThreshold =

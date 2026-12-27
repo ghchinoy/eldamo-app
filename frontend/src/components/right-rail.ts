@@ -516,6 +516,7 @@ export class EldamoRightRail extends LitElement {
     const elements = this.detail?.elements || [];
     const inflections = this.detail?.inflections || [];
     const relations = this.detail?.relations || [];
+    const soundChanges = this.detail?.sound_changes || [];
     const usedInAll = this.extraUsedIn ?? this.detail?.used_in_compounds ?? [];
     const usedInCount = this.detail?.used_in_count || usedInAll.length;
     const canCompareMatrix = Boolean(
@@ -781,6 +782,49 @@ export class EldamoRightRail extends LitElement {
                         </lustrous-flex>
                       `;
                     })()
+                  : ""}
+
+                ${soundChanges.length > 0
+                  ? html`
+                      <lustrous-flex direction="column" gap="xs">
+                        <eldamo-concept-hint
+                          topic="sound-laws"
+                          heading=${`Diachronic Sound Changes (${soundChanges.length})`}
+                        ></eldamo-concept-hint>
+                        <div class="inflection-table">
+                          ${soundChanges.slice(0, 10).map(
+                            (sc) => html`
+                              <div class="inflection-row">
+                                <div class="inflection-head">
+                                  <lustrous-text variant="body-small">
+                                    ${sc.start_stage ? html`${sc.start_stage} → ` : ""}
+                                    <span class="inflection-surface">${sc.result_stage}</span>
+                                  </lustrous-text>
+                                  ${sc.rule_page_id
+                                    ? html`
+                                        <lustrous-link
+                                          variant="primary"
+                                          underline="always"
+                                          @click=${() => this.handleNavigateRef(sc.rule_page_id!)}
+                                        >
+                                          ${sc.rule_from ? `${sc.rule_from} → ${sc.rule_to}` : sc.rule_to}
+                                        </lustrous-link>
+                                      `
+                                    : html`
+                                        <lustrous-badge size="compact">
+                                          ${sc.rule_from ? `${sc.rule_from} → ${sc.rule_to}` : sc.rule_to}
+                                        </lustrous-badge>
+                                      `}
+                                </div>
+                                ${sc.rule_title
+                                  ? html`<lustrous-text variant="caption" muted>${sc.rule_title}</lustrous-text>`
+                                  : ""}
+                              </div>
+                            `
+                          )}
+                        </div>
+                      </lustrous-flex>
+                    `
                   : ""}
 
                 ${derivations.length > 0

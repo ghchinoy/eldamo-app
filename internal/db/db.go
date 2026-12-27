@@ -89,6 +89,46 @@ type WordRelation struct {
 	ResolvedGloss  string `json:"resolved_gloss,omitempty"`
 }
 
+type WordSoundChange struct {
+	DerivSourceV string `json:"deriv_source_v,omitempty"`
+	StartStage   string `json:"start_stage,omitempty"`
+	RuleLang     string `json:"rule_lang"`
+	RuleFrom     string `json:"rule_from,omitempty"`
+	RuleTo       string `json:"rule_to"`
+	ResultStage  string `json:"result_stage"`
+	StepOrder    int    `json:"step_order"`
+	RefSource    string `json:"ref_source,omitempty"`
+	RulePageID   *int64 `json:"rule_page_id,omitempty"`
+	RuleTitle    string `json:"rule_title,omitempty"`
+}
+
+type PhoneticRuleSummary struct {
+	RulePageID   int64  `json:"rule_page_id"`
+	Lang         string `json:"lang"`
+	Title        string `json:"title"`
+	RuleFrom     string `json:"rule_from"`
+	RuleTo       string `json:"rule_to"`
+	ExampleCount int    `json:"example_count"`
+}
+
+type SoundLawExample struct {
+	Entry        WordEntry `json:"entry"`
+	DerivSourceV string    `json:"deriv_source_v,omitempty"`
+	StartStage   string    `json:"start_stage,omitempty"`
+	ResultStage  string    `json:"result_stage"`
+	RuleFrom     string    `json:"rule_from,omitempty"`
+	RuleTo       string    `json:"rule_to"`
+	RefSource    string    `json:"ref_source,omitempty"`
+}
+
+type SoundLawExamplesResult struct {
+	Rule       *PhoneticRuleSummary `json:"rule,omitempty"`
+	Examples   []SoundLawExample    `json:"examples"`
+	TotalCount int64                `json:"total_count"`
+	Page       int                  `json:"page"`
+	PageSize   int                  `json:"page_size"`
+}
+
 type CognateMatrixRow struct {
 	PageID       int64  `json:"page_id"`
 	V            string `json:"v"`
@@ -118,6 +158,7 @@ type FullEntryDetail struct {
 	UsedInCount     int                         `json:"used_in_count,omitempty"`
 	Inflections     []WordInflection            `json:"inflections,omitempty"`
 	Relations       []WordRelation              `json:"relations,omitempty"`
+	SoundChanges    []WordSoundChange           `json:"sound_changes,omitempty"`
 	SourceDefs      map[string]SourceDefinition `json:"source_defs,omitempty"`
 	EldamoURL       string                      `json:"eldamo_url,omitempty"`
 }
@@ -801,6 +842,46 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 		}
 	}
 
+	var soundChanges []WordSoundChange
+	if d.hasTable("word_sound_changes") {
+		hasRules := d.hasTable("phonetic_rules")
+		var scQuery string
+		if hasRules {
+			scQuery = `
+				SELECT COALESCE(sc.deriv_source_v, ''), COALESCE(sc.start_stage, ''), sc.rule_lang,
+				       COALESCE(sc.rule_from, ''), sc.rule_to, sc.result_stage, COALESCE(sc.step_order, 0),
+				       COALESCE(sc.ref_source, ''), pr.rule_page_id, COALESCE(pr.title, '')
+				FROM word_sound_changes sc
+				LEFT JOIN phonetic_rules pr
+				  ON pr.lang = sc.rule_lang AND pr.rule_to = sc.rule_to AND (sc.rule_from = '' OR pr.rule_from = sc.rule_from)
+				WHERE sc.page_id = ?
+				GROUP BY sc.id
+				ORDER BY sc.step_order ASC, sc.id ASC`
+		} else {
+			scQuery = `
+				SELECT COALESCE(deriv_source_v, ''), COALESCE(start_stage, ''), rule_lang,
+				       COALESCE(rule_from, ''), rule_to, result_stage, COALESCE(step_order, 0),
+				       COALESCE(ref_source, ''), NULL, ''
+				FROM word_sound_changes
+				WHERE page_id = ?
+				ORDER BY step_order ASC, id ASC`
+		}
+		scRows, scErr := d.db.Query(scQuery, pageID)
+		if scErr == nil {
+			defer func() { _ = scRows.Close() }()
+			for scRows.Next() {
+				var sc WordSoundChange
+				var rPID sql.NullInt64
+				if scanErr := scRows.Scan(&sc.DerivSourceV, &sc.StartStage, &sc.RuleLang, &sc.RuleFrom, &sc.RuleTo, &sc.ResultStage, &sc.StepOrder, &sc.RefSource, &rPID, &sc.RuleTitle); scanErr == nil {
+					if rPID.Valid {
+						sc.RulePageID = &rPID.Int64
+					}
+					soundChanges = append(soundChanges, sc)
+				}
+			}
+		}
+	}
+
 	eldamoURL := fmt.Sprintf("https://eldamo.org/content/words/word-%d.html", entry.PageID)
 
 	return &FullEntryDetail{
@@ -814,8 +895,164 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 		UsedInCount:     usedInCount,
 		Inflections:     inflections,
 		Relations:       relations,
+		SoundChanges:    soundChanges,
 		SourceDefs:      sourceDefs,
 		EldamoURL:       eldamoURL,
+	}, nil
+}
+
+// ListPhoneticRules returns sound-change rules grouped by rule_page_id, ordered by attested example count.
+func (d *Database) ListPhoneticRules(lang *string, query *string, limit int) ([]PhoneticRuleSummary, error) {
+	if !d.hasTable("phonetic_rules") {
+		return []PhoneticRuleSummary{}, nil
+	}
+	if limit <= 0 || limit > 300 {
+		limit = 120
+	}
+
+	where := []string{"1=1"}
+	var args []any
+	if lang != nil && strings.TrimSpace(*lang) != "" {
+		where = append(where, "pr.lang = ?")
+		args = append(args, strings.TrimSpace(*lang))
+	}
+	if query != nil && strings.TrimSpace(*query) != "" {
+		pat := "%" + strings.ToLower(strings.TrimSpace(*query)) + "%"
+		where = append(where, "(lower(pr.title) LIKE ? OR lower(pr.rule_from) LIKE ? OR lower(pr.rule_to) LIKE ?)")
+		args = append(args, pat, pat, pat)
+	}
+
+	hasChanges := d.hasTable("word_sound_changes")
+	var sqlStr string
+	if hasChanges {
+		sqlStr = `
+			SELECT pr.rule_page_id, pr.lang, pr.title,
+			       GROUP_CONCAT(DISTINCT pr.rule_from) AS froms,
+			       GROUP_CONCAT(DISTINCT pr.rule_to) AS tos,
+			       COUNT(DISTINCT sc.page_id) AS ex_cnt
+			FROM phonetic_rules pr
+			LEFT JOIN word_sound_changes sc
+			  ON sc.rule_lang = pr.lang AND sc.rule_to = pr.rule_to AND (sc.rule_from = '' OR sc.rule_from = pr.rule_from)
+			WHERE ` + strings.Join(where, " AND ") + `
+			GROUP BY pr.rule_page_id
+			ORDER BY ex_cnt DESC, lower(pr.title) ASC
+			LIMIT ?`
+	} else {
+		sqlStr = `
+			SELECT pr.rule_page_id, pr.lang, pr.title,
+			       GROUP_CONCAT(DISTINCT pr.rule_from) AS froms,
+			       GROUP_CONCAT(DISTINCT pr.rule_to) AS tos,
+			       0 AS ex_cnt
+			FROM phonetic_rules pr
+			WHERE ` + strings.Join(where, " AND ") + `
+			GROUP BY pr.rule_page_id
+			ORDER BY lower(pr.title) ASC
+			LIMIT ?`
+	}
+	args = append(args, limit)
+
+	rows, err := d.db.Query(sqlStr, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := []PhoneticRuleSummary{}
+	for rows.Next() {
+		var r PhoneticRuleSummary
+		var froms, tos sql.NullString
+		if err := rows.Scan(&r.RulePageID, &r.Lang, &r.Title, &froms, &tos, &r.ExampleCount); err == nil {
+			r.RuleFrom = froms.String
+			r.RuleTo = tos.String
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// GetSoundLawExamples returns paginated attested words demonstrating a phonetic rule by rule_page_id.
+func (d *Database) GetSoundLawExamples(rulePageID int64, page, pageSize int) (SoundLawExamplesResult, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 50
+	}
+	empty := SoundLawExamplesResult{Examples: []SoundLawExample{}, Page: page, PageSize: pageSize}
+	if rulePageID <= 0 || !d.hasTable("phonetic_rules") || !d.hasTable("word_sound_changes") {
+		return empty, nil
+	}
+
+	var rule PhoneticRuleSummary
+	var froms, tos sql.NullString
+	err := d.db.QueryRow(`
+		SELECT rule_page_id, lang, title, GROUP_CONCAT(DISTINCT rule_from), GROUP_CONCAT(DISTINCT rule_to)
+		FROM phonetic_rules
+		WHERE rule_page_id = ?
+		GROUP BY rule_page_id`, rulePageID).Scan(&rule.RulePageID, &rule.Lang, &rule.Title, &froms, &tos)
+	if err == sql.ErrNoRows {
+		return empty, nil
+	}
+	if err != nil {
+		return empty, err
+	}
+	rule.RuleFrom = froms.String
+	rule.RuleTo = tos.String
+
+	var totalCount int64
+	_ = d.db.QueryRow(`
+		SELECT COUNT(DISTINCT w.page_id)
+		FROM phonetic_rules pr
+		JOIN word_sound_changes sc
+		  ON sc.rule_lang = pr.lang AND sc.rule_to = pr.rule_to AND (sc.rule_from = '' OR sc.rule_from = pr.rule_from)
+		JOIN words w ON w.page_id = sc.page_id
+		WHERE pr.rule_page_id = ?`, rulePageID).Scan(&totalCount)
+	rule.ExampleCount = int(totalCount)
+
+	offset := (page - 1) * pageSize
+	rows, err := d.db.Query(`
+		SELECT w.page_id, w.v, w.l, COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.cat, ''),
+		       COALESCE(w.mark, ''), COALESCE(w.stem, ''), COALESCE(w.from_v, ''), COALESCE(w.tengwar, ''),
+		       COALESCE(w.orthography, ''), w.parent_page_id, COALESCE(w.notes_clean, ''), COALESCE(w.notes_raw, ''),
+		       COALESCE(sc.deriv_source_v, ''), COALESCE(sc.start_stage, ''), sc.result_stage,
+		       COALESCE(sc.rule_from, ''), sc.rule_to, COALESCE(sc.ref_source, '')
+		FROM phonetic_rules pr
+		JOIN word_sound_changes sc
+		  ON sc.rule_lang = pr.lang AND sc.rule_to = pr.rule_to AND (sc.rule_from = '' OR sc.rule_from = pr.rule_from)
+		JOIN words w ON w.page_id = sc.page_id
+		WHERE pr.rule_page_id = ?
+		GROUP BY w.page_id
+		ORDER BY lower(w.v) ASC, w.page_id ASC
+		LIMIT ? OFFSET ?`, rulePageID, pageSize, offset)
+	if err != nil {
+		return empty, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	examples := []SoundLawExample{}
+	for rows.Next() {
+		var ex SoundLawExample
+		var parentID sql.NullInt64
+		if scanErr := rows.Scan(
+			&ex.Entry.PageID, &ex.Entry.V, &ex.Entry.L, &ex.Entry.Speech, &ex.Entry.Gloss, &ex.Entry.Cat,
+			&ex.Entry.Mark, &ex.Entry.Stem, &ex.Entry.FromV, &ex.Entry.Tengwar,
+			&ex.Entry.Orthography, &parentID, &ex.Entry.NotesClean, &ex.Entry.NotesRaw,
+			&ex.DerivSourceV, &ex.StartStage, &ex.ResultStage, &ex.RuleFrom, &ex.RuleTo, &ex.RefSource,
+		); scanErr != nil {
+			return empty, scanErr
+		}
+		if parentID.Valid {
+			ex.Entry.ParentPageID = &parentID.Int64
+		}
+		examples = append(examples, ex)
+	}
+
+	return SoundLawExamplesResult{
+		Rule:       &rule,
+		Examples:   examples,
+		TotalCount: totalCount,
+		Page:       page,
+		PageSize:   pageSize,
 	}, nil
 }
 

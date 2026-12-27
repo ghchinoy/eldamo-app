@@ -28,6 +28,28 @@ type SourceDefinition struct {
 	EldamoURL  string `json:"eldamo_url,omitempty"`
 }
 
+// PhoneticRuleRecord maps a <word speech="phonetic-rule"> article to its <rule l="..." from="..." rule="..." /> triggers.
+type PhoneticRuleRecord struct {
+	RulePageID int64
+	Lang       string
+	RuleFrom   string
+	RuleTo     string
+	Title      string
+}
+
+// SoundChangeStepRecord captures an attested <rule-example> step inside a word's <deriv> chain.
+type SoundChangeStepRecord struct {
+	PageID       int64
+	DerivSourceV string
+	StartStage   string
+	RuleLang     string
+	RuleFrom     string
+	RuleTo       string
+	ResultStage  string
+	StepOrder    int
+	RefSource    string
+}
+
 // WordElementRecord is a raw <element> morpheme child parsed directly under a <word> in eldamo-data.xml.
 type WordElementRecord struct {
 	PageID      int64
@@ -430,4 +452,244 @@ func ParseSourcesXML(xmlData []byte) ([]SourceDefinition, error) {
 	}
 
 	return sources, nil
+}
+
+// ParsePhonologyXML extracts all <word speech="phonetic-rule"><rule> definitions and
+// all <deriv><rule-start>/<rule-example> diachronic sound-change chains from eldamo-data.xml.
+func ParsePhonologyXML(xmlData []byte) ([]PhoneticRuleRecord, []SoundChangeStepRecord, error) {
+	dec := xml.NewDecoder(bytes.NewReader(xmlData))
+
+	type phonWordFrame struct {
+		pageID      int64
+		lang        string
+		title       string
+		speech      string
+		attrRule    string
+		attrFrom    string
+		sawRuleTag  bool
+	}
+	type derivFrame struct {
+		sourceV    string
+		refSource  string
+		startStage string
+		stepOrder  int
+	}
+
+	var wordStack []phonWordFrame
+	var refSourceStack []string
+	var derivStack []derivFrame
+
+	var rules []PhoneticRuleRecord
+	var changes []SoundChangeStepRecord
+
+	type ruleKey struct {
+		pageID   int64
+		lang     string
+		ruleFrom string
+		ruleTo   string
+	}
+	seenRule := make(map[ruleKey]struct{}, 4096)
+	type changeKey struct {
+		pageID      int64
+		ruleLang    string
+		ruleFrom    string
+		ruleTo      string
+		resultStage string
+	}
+	seenChange := make(map[changeKey]struct{}, 16384)
+
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "word":
+				var wf phonWordFrame
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "page-id":
+						wf.pageID, _ = strconv.ParseInt(strings.TrimSpace(a.Value), 10, 64)
+					case "l":
+						wf.lang = strings.TrimSpace(a.Value)
+					case "v":
+						wf.title = strings.TrimSpace(a.Value)
+					case "speech":
+						wf.speech = strings.TrimSpace(a.Value)
+					case "rule":
+						wf.attrRule = strings.TrimSpace(a.Value)
+					case "from":
+						wf.attrFrom = strings.TrimSpace(a.Value)
+					}
+				}
+				wordStack = append(wordStack, wf)
+
+			case "ref":
+				var src string
+				for _, a := range t.Attr {
+					if a.Name.Local == "source" {
+						src = strings.TrimSpace(a.Value)
+					}
+				}
+				refSourceStack = append(refSourceStack, src)
+
+			case "rule":
+				if len(wordStack) == 0 {
+					continue
+				}
+				cur := &wordStack[len(wordStack)-1]
+				if cur.pageID <= 0 || cur.speech != "phonetic-rule" {
+					continue
+				}
+				var rLang, rFrom, rTo string
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "l":
+						rLang = strings.TrimSpace(a.Value)
+					case "from":
+						rFrom = strings.TrimSpace(a.Value)
+					case "rule":
+						rTo = strings.TrimSpace(a.Value)
+					}
+				}
+				if rLang == "" {
+					rLang = cur.lang
+				}
+				if rTo == "" {
+					continue
+				}
+				cur.sawRuleTag = true
+				rk := ruleKey{pageID: cur.pageID, lang: rLang, ruleFrom: rFrom, ruleTo: rTo}
+				if _, dup := seenRule[rk]; dup {
+					continue
+				}
+				seenRule[rk] = struct{}{}
+				rules = append(rules, PhoneticRuleRecord{
+					RulePageID: cur.pageID,
+					Lang:       rLang,
+					RuleFrom:   rFrom,
+					RuleTo:     rTo,
+					Title:      cur.title,
+				})
+
+			case "deriv":
+				var df derivFrame
+				if len(refSourceStack) > 0 {
+					df.refSource = refSourceStack[len(refSourceStack)-1]
+				}
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "v":
+						df.sourceV = strings.TrimSpace(a.Value)
+					case "source":
+						if df.refSource == "" {
+							df.refSource = strings.TrimSpace(a.Value)
+						}
+					}
+				}
+				derivStack = append(derivStack, df)
+
+			case "rule-start":
+				if len(derivStack) == 0 {
+					continue
+				}
+				for _, a := range t.Attr {
+					if a.Name.Local == "stage" {
+						derivStack[len(derivStack)-1].startStage = strings.TrimSpace(a.Value)
+					}
+				}
+
+			case "rule-example":
+				if len(wordStack) == 0 || len(derivStack) == 0 {
+					continue
+				}
+				curWord := wordStack[len(wordStack)-1]
+				if curWord.pageID <= 0 {
+					continue
+				}
+				curDeriv := &derivStack[len(derivStack)-1]
+				var rLang, rFrom, rTo, stage string
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "l":
+						rLang = strings.TrimSpace(a.Value)
+					case "from":
+						rFrom = strings.TrimSpace(a.Value)
+					case "rule":
+						rTo = strings.TrimSpace(a.Value)
+					case "stage":
+						stage = strings.TrimSpace(a.Value)
+					}
+				}
+				if rLang == "" {
+					rLang = curWord.lang
+				}
+				if rTo == "" || stage == "" {
+					continue
+				}
+				ck := changeKey{
+					pageID:      curWord.pageID,
+					ruleLang:    rLang,
+					ruleFrom:    rFrom,
+					ruleTo:      rTo,
+					resultStage: stage,
+				}
+				if _, dup := seenChange[ck]; dup {
+					continue
+				}
+				seenChange[ck] = struct{}{}
+				changes = append(changes, SoundChangeStepRecord{
+					PageID:       curWord.pageID,
+					DerivSourceV: curDeriv.sourceV,
+					StartStage:   curDeriv.startStage,
+					RuleLang:     rLang,
+					RuleFrom:     rFrom,
+					RuleTo:       rTo,
+					ResultStage:  stage,
+					StepOrder:    curDeriv.stepOrder,
+					RefSource:    curDeriv.refSource,
+				})
+				curDeriv.stepOrder++
+			}
+
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "word":
+				if len(wordStack) > 0 {
+					wf := wordStack[len(wordStack)-1]
+					wordStack = wordStack[:len(wordStack)-1]
+					// Fallback for phonetic-rule <word> entries that specify @rule/@from without child <rule> tags.
+					if wf.pageID > 0 && wf.speech == "phonetic-rule" && !wf.sawRuleTag && wf.attrRule != "" {
+						rk := ruleKey{pageID: wf.pageID, lang: wf.lang, ruleFrom: wf.attrFrom, ruleTo: wf.attrRule}
+						if _, dup := seenRule[rk]; !dup {
+							seenRule[rk] = struct{}{}
+							rules = append(rules, PhoneticRuleRecord{
+								RulePageID: wf.pageID,
+								Lang:       wf.lang,
+								RuleFrom:   wf.attrFrom,
+								RuleTo:     wf.attrRule,
+								Title:      wf.title,
+							})
+						}
+					}
+				}
+			case "ref":
+				if len(refSourceStack) > 0 {
+					refSourceStack = refSourceStack[:len(refSourceStack)-1]
+				}
+			case "deriv":
+				if len(derivStack) > 0 {
+					derivStack = derivStack[:len(derivStack)-1]
+				}
+			}
+		}
+	}
+
+	return rules, changes, nil
 }

@@ -210,8 +210,10 @@ type ParsedDataset struct {
 	Cognates    []Cognate
 	Elements    []db.WordElementRecord
 	Inflections []db.WordInflectionRecord
-	Relations   []db.WordRelationRecord
-	Sources     []db.SourceDefinition
+	Relations     []db.WordRelationRecord
+	Sources       []db.SourceDefinition
+	PhoneticRules []db.PhoneticRuleRecord
+	SoundChanges  []db.SoundChangeStepRecord
 }
 
 var htmlRegex = regexp.MustCompile(`<[^>]+>`)
@@ -475,8 +477,15 @@ func parseXML(xmlPath string) (*ParsedDataset, error) {
 	}
 	dataset.Sources = sources
 
-	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates, %d compound elements, %d inflections, %d relations, %d sources.\n",
-		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates), len(dataset.Elements), len(dataset.Inflections), len(dataset.Relations), len(dataset.Sources))
+	phonRules, soundChanges, phonErr := db.ParsePhonologyXML(data)
+	if phonErr != nil {
+		return nil, fmt.Errorf("parse phonology xml: %w", phonErr)
+	}
+	dataset.PhoneticRules = phonRules
+	dataset.SoundChanges = soundChanges
+
+	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates, %d compound elements, %d inflections, %d relations, %d sources, %d phonetic rules, %d sound-change steps.\n",
+		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates), len(dataset.Elements), len(dataset.Inflections), len(dataset.Relations), len(dataset.Sources), len(dataset.PhoneticRules), len(dataset.SoundChanges))
 
 	return dataset, nil
 }
@@ -1091,6 +1100,12 @@ func main() {
 	CREATE TABLE IF NOT EXISTS word_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel_type TEXT NOT NULL, target_v TEXT NOT NULL, target_lang TEXT NOT NULL, mark TEXT);
 	CREATE INDEX IF NOT EXISTS idx_word_relations_page ON word_relations(page_id);
 	CREATE TABLE IF NOT EXISTS sources (prefix TEXT PRIMARY KEY, name TEXT NOT NULL, source_type TEXT, cite TEXT, notes_clean TEXT);
+	CREATE TABLE IF NOT EXISTS phonetic_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, rule_page_id INTEGER NOT NULL, lang TEXT NOT NULL, rule_from TEXT NOT NULL, rule_to TEXT NOT NULL, title TEXT NOT NULL);
+	CREATE INDEX IF NOT EXISTS idx_phonetic_rules_lookup ON phonetic_rules(lang, rule_to, rule_from);
+	CREATE INDEX IF NOT EXISTS idx_phonetic_rules_page ON phonetic_rules(rule_page_id);
+	CREATE TABLE IF NOT EXISTS word_sound_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, deriv_source_v TEXT, start_stage TEXT, rule_lang TEXT NOT NULL, rule_from TEXT, rule_to TEXT NOT NULL, result_stage TEXT NOT NULL, step_order INTEGER DEFAULT 0, ref_source TEXT);
+	CREATE INDEX IF NOT EXISTS idx_word_sound_changes_page ON word_sound_changes(page_id);
+	CREATE INDEX IF NOT EXISTS idx_word_sound_changes_rule ON word_sound_changes(rule_lang, rule_to, rule_from);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 	`
@@ -1214,6 +1229,19 @@ func main() {
 		mustExec(srcStmt, src.Prefix, src.Name, src.SourceType, src.Cite, src.NotesClean)
 	}
 	_ = srcStmt.Close()
+
+	// Insert phonetic rules & attested sound-change steps
+	prStmt := mustPrepare("INSERT INTO phonetic_rules(rule_page_id, lang, rule_from, rule_to, title) VALUES (?, ?, ?, ?, ?)")
+	for _, pr := range parsed.PhoneticRules {
+		mustExec(prStmt, pr.RulePageID, pr.Lang, pr.RuleFrom, pr.RuleTo, pr.Title)
+	}
+	_ = prStmt.Close()
+
+	scStmt := mustPrepare("INSERT INTO word_sound_changes(page_id, deriv_source_v, start_stage, rule_lang, rule_from, rule_to, result_stage, step_order, ref_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+	for _, sc := range parsed.SoundChanges {
+		mustExec(scStmt, sc.PageID, sc.DerivSourceV, sc.StartStage, sc.RuleLang, sc.RuleFrom, sc.RuleTo, sc.ResultStage, sc.StepOrder, sc.RefSource)
+	}
+	_ = scStmt.Close()
 
 	if err := tx.Commit(); err != nil {
 		failBuild("Failed to commit dataset transaction", err)

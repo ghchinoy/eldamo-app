@@ -867,6 +867,34 @@ func (a *App) GetSourceDefinitions() ([]db.SourceDefinition, error) {
 	return database.GetSourceDefinitions()
 }
 
+func (a *App) ListPhoneticRules(lang *string, query *string, limit *int) ([]db.PhoneticRuleSummary, error) {
+	database := a.getDB()
+	if database == nil {
+		return nil, fmt.Errorf("database not loaded")
+	}
+	l := 120
+	if limit != nil && *limit > 0 {
+		l = *limit
+	}
+	return database.ListPhoneticRules(lang, query, l)
+}
+
+func (a *App) GetSoundLawExamples(rulePageID int64, page *int, pageSize *int) (db.SoundLawExamplesResult, error) {
+	database := a.getDB()
+	if database == nil {
+		return db.SoundLawExamplesResult{}, fmt.Errorf("database not loaded")
+	}
+	p := 1
+	if page != nil && *page > 0 {
+		p = *page
+	}
+	ps := 50
+	if pageSize != nil && *pageSize > 0 {
+		ps = *pageSize
+	}
+	return database.GetSoundLawExamples(rulePageID, p, ps)
+}
+
 func (a *App) GetEntry(pageID int64) (*db.FullEntryDetail, error) {
 	database := a.getDB()
 	if database == nil {
@@ -1168,6 +1196,11 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			a.emitProgress("error", "Failed to parse bibliographic source definitions", 0.0, false, srcErr.Error())
 			return
 		}
+		phonRules, soundChanges, phonErr := db.ParsePhonologyXML(xmlData)
+		if phonErr != nil {
+			a.emitProgress("error", "Failed to parse diachronic phonology rules", 0.0, false, phonErr.Error())
+			return
+		}
 		if len(parsedCognates) > 0 {
 			cogs = make([]cogItem, 0, len(parsedCognates))
 			for _, c := range parsedCognates {
@@ -1208,6 +1241,12 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 		CREATE TABLE IF NOT EXISTS word_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel_type TEXT NOT NULL, target_v TEXT NOT NULL, target_lang TEXT NOT NULL, mark TEXT);
 		CREATE INDEX IF NOT EXISTS idx_word_relations_page ON word_relations(page_id);
 		CREATE TABLE IF NOT EXISTS sources (prefix TEXT PRIMARY KEY, name TEXT NOT NULL, source_type TEXT, cite TEXT, notes_clean TEXT);
+		CREATE TABLE IF NOT EXISTS phonetic_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, rule_page_id INTEGER NOT NULL, lang TEXT NOT NULL, rule_from TEXT NOT NULL, rule_to TEXT NOT NULL, title TEXT NOT NULL);
+		CREATE INDEX IF NOT EXISTS idx_phonetic_rules_lookup ON phonetic_rules(lang, rule_to, rule_from);
+		CREATE INDEX IF NOT EXISTS idx_phonetic_rules_page ON phonetic_rules(rule_page_id);
+		CREATE TABLE IF NOT EXISTS word_sound_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, deriv_source_v TEXT, start_stage TEXT, rule_lang TEXT NOT NULL, rule_from TEXT, rule_to TEXT NOT NULL, result_stage TEXT NOT NULL, step_order INTEGER DEFAULT 0, ref_source TEXT);
+		CREATE INDEX IF NOT EXISTS idx_word_sound_changes_page ON word_sound_changes(page_id);
+		CREATE INDEX IF NOT EXISTS idx_word_sound_changes_rule ON word_sound_changes(rule_lang, rule_to, rule_from);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 		`
@@ -1363,6 +1402,28 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			defer func() { _ = srcStmt.Close() }()
 			for _, src := range sources {
 				if _, err := srcStmt.Exec(src.Prefix, src.Name, src.SourceType, src.Cite, src.NotesClean); err != nil {
+					return err
+				}
+			}
+
+			prStmt, err := tx.Prepare("INSERT INTO phonetic_rules(rule_page_id, lang, rule_from, rule_to, title) VALUES (?, ?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = prStmt.Close() }()
+			for _, pr := range phonRules {
+				if _, err := prStmt.Exec(pr.RulePageID, pr.Lang, pr.RuleFrom, pr.RuleTo, pr.Title); err != nil {
+					return err
+				}
+			}
+
+			scStmt, err := tx.Prepare("INSERT INTO word_sound_changes(page_id, deriv_source_v, start_stage, rule_lang, rule_from, rule_to, result_stage, step_order, ref_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = scStmt.Close() }()
+			for _, sc := range soundChanges {
+				if _, err := scStmt.Exec(sc.PageID, sc.DerivSourceV, sc.StartStage, sc.RuleLang, sc.RuleFrom, sc.RuleTo, sc.ResultStage, sc.StepOrder, sc.RefSource); err != nil {
 					return err
 				}
 			}
