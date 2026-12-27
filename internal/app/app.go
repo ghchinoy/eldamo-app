@@ -842,6 +842,22 @@ func (a *App) GetEntry(pageID int64) (*db.FullEntryDetail, error) {
 	return database.GetFullEntry(pageID)
 }
 
+func (a *App) GetCompoundsByElement(elementV string, lang *string, page *int, pageSize *int) (db.BrowseResult, error) {
+	database := a.getDB()
+	if database == nil {
+		return db.BrowseResult{}, fmt.Errorf("database not loaded")
+	}
+	p := 1
+	if page != nil && *page > 0 {
+		p = *page
+	}
+	ps := 50
+	if pageSize != nil && *pageSize > 0 {
+		ps = *pageSize
+	}
+	return database.GetCompoundsByElement(elementV, lang, p, ps)
+}
+
 func (a *App) emitProgress(stage, text string, percent float64, completed bool, err string) {
 	evt := ProgressEvent{
 		Stage:      stage,
@@ -1102,6 +1118,11 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			a.emitProgress("error", "Failed to parse XML entries", 0.0, false, err.Error())
 			return
 		}
+		elements, inflections, morphErr := db.ParseMorphologyXML(xmlData)
+		if morphErr != nil {
+			a.emitProgress("error", "Failed to parse morphology XML entries", 0.0, false, morphErr.Error())
+			return
+		}
 
 		// Step 3: Building SQLite DB & FTS5
 		a.emitProgress("building_fts", fmt.Sprintf("Building SQLite FTS5 index for %d entries...", len(words)), 35.0, false, "")
@@ -1128,6 +1149,11 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 		CREATE TABLE IF NOT EXISTS word_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source TEXT NOT NULL, v TEXT, gloss TEXT);
 		CREATE TABLE IF NOT EXISTS word_derivations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source_v TEXT NOT NULL, source_lang TEXT, ref_source TEXT);
 		CREATE TABLE IF NOT EXISTS word_cognates (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, cognate_v TEXT NOT NULL, cognate_lang TEXT, ref_source TEXT);
+		CREATE TABLE IF NOT EXISTS word_elements (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, element_v TEXT NOT NULL, element_lang TEXT NOT NULL, form TEXT, mark TEXT, position INTEGER DEFAULT 0);
+		CREATE INDEX IF NOT EXISTS idx_word_elements_page ON word_elements(page_id);
+		CREATE INDEX IF NOT EXISTS idx_word_elements_lookup ON word_elements(element_v, element_lang);
+		CREATE TABLE IF NOT EXISTS word_inflections (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, form TEXT NOT NULL, surface_v TEXT NOT NULL, ref_source TEXT, gloss TEXT, variant TEXT);
+		CREATE INDEX IF NOT EXISTS idx_word_inflections_page ON word_inflections(page_id);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 		`
@@ -1239,6 +1265,28 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			defer func() { _ = cogStmt.Close() }()
 			for _, c := range cogs {
 				if _, err := cogStmt.Exec(c.PageID, c.CognateV, c.CognateLang, c.RefSource); err != nil {
+					return err
+				}
+			}
+
+			elStmt, err := tx.Prepare("INSERT INTO word_elements(page_id, element_v, element_lang, form, mark, position) VALUES (?, ?, ?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = elStmt.Close() }()
+			for _, el := range elements {
+				if _, err := elStmt.Exec(el.PageID, el.ElementV, el.ElementLang, el.Form, el.Mark, el.Position); err != nil {
+					return err
+				}
+			}
+
+			infStmt, err := tx.Prepare("INSERT INTO word_inflections(page_id, form, surface_v, ref_source, gloss, variant) VALUES (?, ?, ?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = infStmt.Close() }()
+			for _, inf := range inflections {
+				if _, err := infStmt.Exec(inf.PageID, inf.Form, inf.SurfaceV, inf.RefSource, inf.Gloss, inf.Variant); err != nil {
 					return err
 				}
 			}

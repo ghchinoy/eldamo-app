@@ -21,6 +21,8 @@ import (
 	"sync"
 	"time"
 
+	"eldamo-app/internal/db"
+
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	_ "github.com/mattn/go-sqlite3"
 	"golang.org/x/oauth2"
@@ -206,6 +208,8 @@ type ParsedDataset struct {
 	Refs        []Ref
 	Derivations []Derivation
 	Cognates    []Cognate
+	Elements    []db.WordElementRecord
+	Inflections []db.WordInflectionRecord
 }
 
 var htmlRegex = regexp.MustCompile(`<[^>]+>`)
@@ -444,8 +448,15 @@ func parseXML(xmlPath string) (*ParsedDataset, error) {
 		}
 	}
 
-	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates.\n",
-		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates))
+	elements, inflections, morphErr := db.ParseMorphologyXML(data)
+	if morphErr != nil {
+		return nil, fmt.Errorf("parse morphology xml: %w", morphErr)
+	}
+	dataset.Elements = elements
+	dataset.Inflections = inflections
+
+	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates, %d compound elements, %d inflections.\n",
+		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates), len(dataset.Elements), len(dataset.Inflections))
 
 	return dataset, nil
 }
@@ -1052,6 +1063,11 @@ func main() {
 	CREATE TABLE IF NOT EXISTS word_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source TEXT NOT NULL, v TEXT, gloss TEXT);
 	CREATE TABLE IF NOT EXISTS word_derivations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source_v TEXT NOT NULL, source_lang TEXT, ref_source TEXT);
 	CREATE TABLE IF NOT EXISTS word_cognates (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, cognate_v TEXT NOT NULL, cognate_lang TEXT, ref_source TEXT);
+	CREATE TABLE IF NOT EXISTS word_elements (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, element_v TEXT NOT NULL, element_lang TEXT NOT NULL, form TEXT, mark TEXT, position INTEGER DEFAULT 0);
+	CREATE INDEX IF NOT EXISTS idx_word_elements_page ON word_elements(page_id);
+	CREATE INDEX IF NOT EXISTS idx_word_elements_lookup ON word_elements(element_v, element_lang);
+	CREATE TABLE IF NOT EXISTS word_inflections (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, form TEXT NOT NULL, surface_v TEXT NOT NULL, ref_source TEXT, gloss TEXT, variant TEXT);
+	CREATE INDEX IF NOT EXISTS idx_word_inflections_page ON word_inflections(page_id);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 	`
@@ -1147,6 +1163,20 @@ func main() {
 		mustExec(cogStmt, c.PageID, c.CognateV, c.CognateLang, c.RefSource)
 	}
 	_ = cogStmt.Close()
+
+	// Insert compound elements
+	elStmt := mustPrepare("INSERT INTO word_elements(page_id, element_v, element_lang, form, mark, position) VALUES (?, ?, ?, ?, ?, ?)")
+	for _, el := range parsed.Elements {
+		mustExec(elStmt, el.PageID, el.ElementV, el.ElementLang, el.Form, el.Mark, el.Position)
+	}
+	_ = elStmt.Close()
+
+	// Insert attested inflections
+	infStmt := mustPrepare("INSERT INTO word_inflections(page_id, form, surface_v, ref_source, gloss, variant) VALUES (?, ?, ?, ?, ?, ?)")
+	for _, inf := range parsed.Inflections {
+		mustExec(infStmt, inf.PageID, inf.Form, inf.SurfaceV, inf.RefSource, inf.Gloss, inf.Variant)
+	}
+	_ = infStmt.Close()
 
 	if err := tx.Commit(); err != nil {
 		failBuild("Failed to commit dataset transaction", err)

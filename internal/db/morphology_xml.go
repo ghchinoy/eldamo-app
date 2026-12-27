@@ -1,0 +1,208 @@
+package db
+
+import (
+	"bytes"
+	"encoding/xml"
+	"io"
+	"strconv"
+	"strings"
+)
+
+// WordElementRecord is a raw <element> morpheme child parsed directly under a <word> in eldamo-data.xml.
+type WordElementRecord struct {
+	PageID      int64
+	ElementV    string
+	ElementLang string
+	Form        string
+	Mark        string
+	Position    int
+}
+
+// WordInflectionRecord is a raw <inflect> paradigm attestation parsed under a <ref> in eldamo-data.xml.
+type WordInflectionRecord struct {
+	PageID    int64
+	Form      string
+	SurfaceV  string
+	RefSource string
+	Gloss     string
+	Variant   string
+}
+
+type xmlWordFrame struct {
+	pageID     int64
+	lang       string
+	elementPos int
+}
+
+type xmlRefFrame struct {
+	source string
+	v      string
+	gloss  string
+}
+
+// ParseMorphologyXML extracts direct <word><element> compound breakdowns and
+// <word><ref><inflect> attested inflection forms from Paul Strack's eldamo-data.xml
+// using a true nesting stack so nested <word> and <ref> scopes never cross-contaminate.
+func ParseMorphologyXML(xmlData []byte) ([]WordElementRecord, []WordInflectionRecord, error) {
+	dec := xml.NewDecoder(bytes.NewReader(xmlData))
+
+	var wordStack []xmlWordFrame
+	var refStack []xmlRefFrame
+	var elements []WordElementRecord
+	var inflections []WordInflectionRecord
+
+	type inflectKey struct {
+		pageID    int64
+		form      string
+		surfaceV  string
+		refSource string
+	}
+	seenInflect := make(map[inflectKey]struct{}, 16384)
+
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "word":
+				var pid int64
+				var lang string
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "page-id":
+						pid, _ = strconv.ParseInt(strings.TrimSpace(a.Value), 10, 64)
+					case "l":
+						lang = strings.TrimSpace(a.Value)
+					}
+				}
+				wordStack = append(wordStack, xmlWordFrame{pageID: pid, lang: lang})
+
+			case "ref":
+				var src, v, gloss string
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "source":
+						src = strings.TrimSpace(a.Value)
+					case "v":
+						v = strings.TrimSpace(a.Value)
+					case "gloss":
+						gloss = strings.TrimSpace(a.Value)
+					}
+				}
+				refStack = append(refStack, xmlRefFrame{source: src, v: v, gloss: gloss})
+
+			case "element":
+				// Only ingest direct <word><element> compound breakdowns (not <ref><element>).
+				if len(wordStack) == 0 || len(refStack) > 0 {
+					continue
+				}
+				cur := &wordStack[len(wordStack)-1]
+				if cur.pageID <= 0 {
+					continue
+				}
+				var elV, elLang, form, mark string
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "v":
+						elV = strings.TrimSpace(a.Value)
+					case "l":
+						elLang = strings.TrimSpace(a.Value)
+					case "form":
+						form = strings.TrimSpace(a.Value)
+					case "mark":
+						mark = strings.TrimSpace(a.Value)
+					}
+				}
+				if elV == "" {
+					continue
+				}
+				if elLang == "" {
+					elLang = cur.lang
+				}
+				elements = append(elements, WordElementRecord{
+					PageID:      cur.pageID,
+					ElementV:    elV,
+					ElementLang: elLang,
+					Form:        form,
+					Mark:        mark,
+					Position:    cur.elementPos,
+				})
+				cur.elementPos++
+
+			case "inflect":
+				if len(wordStack) == 0 || len(refStack) == 0 {
+					continue
+				}
+				curWord := wordStack[len(wordStack)-1]
+				if curWord.pageID <= 0 {
+					continue
+				}
+				curRef := refStack[len(refStack)-1]
+				var form, surfaceV, src, variant string
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "form":
+						form = strings.TrimSpace(a.Value)
+					case "v":
+						surfaceV = strings.TrimSpace(a.Value)
+					case "source":
+						src = strings.TrimSpace(a.Value)
+					case "variant":
+						variant = strings.TrimSpace(a.Value)
+					}
+				}
+				if form == "" {
+					continue
+				}
+				if surfaceV == "" {
+					surfaceV = curRef.v
+				}
+				if surfaceV == "" {
+					continue
+				}
+				if src == "" {
+					src = curRef.source
+				}
+				key := inflectKey{
+					pageID:    curWord.pageID,
+					form:      form,
+					surfaceV:  surfaceV,
+					refSource: src,
+				}
+				if _, dup := seenInflect[key]; dup {
+					continue
+				}
+				seenInflect[key] = struct{}{}
+				inflections = append(inflections, WordInflectionRecord{
+					PageID:    curWord.pageID,
+					Form:      form,
+					SurfaceV:  surfaceV,
+					RefSource: src,
+					Gloss:     curRef.gloss,
+					Variant:   variant,
+				})
+			}
+
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "word":
+				if len(wordStack) > 0 {
+					wordStack = wordStack[:len(wordStack)-1]
+				}
+			case "ref":
+				if len(refStack) > 0 {
+					refStack = refStack[:len(refStack)-1]
+				}
+			}
+		}
+	}
+
+	return elements, inflections, nil
+}

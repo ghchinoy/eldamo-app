@@ -1,0 +1,168 @@
+package db
+
+import (
+	"database/sql"
+	"path/filepath"
+	"testing"
+)
+
+func TestParseMorphologyXMLSeparatesWordAndRefScopes(t *testing.T) {
+	sample := `<?xml version="1.0" encoding="UTF-8"?>
+<word-data version="0.8.14">
+  <word l="s" v="Aragorn" speech="masc-name" page-id="1001" gloss="Revered King">
+    <element l="s" v="ar(a)-" />
+    <element l="s" v="gorn¹" form="lenited" />
+    <ref source="Let/426" v="Aragorn" gloss="Revered King">
+      <element v="ignored-ref-element" source="Let/426" />
+    </ref>
+    <word l="q" v="elen" speech="n" page-id="1002" gloss="star">
+      <ref source="PE17/67" v="eleni" gloss="stars">
+        <inflect form="plural" />
+        <inflect form="plural" />
+      </ref>
+      <ref source="RGEO/66" v="elenna" gloss="starwards">
+        <inflect form="allative" v="elenna" variant="poetic" />
+      </ref>
+    </word>
+  </word>
+</word-data>`
+
+	elems, infs, err := ParseMorphologyXML([]byte(sample))
+	if err != nil {
+		t.Fatalf("ParseMorphologyXML failed: %v", err)
+	}
+	if len(elems) != 2 {
+		t.Fatalf("len(elems) = %d, want 2 (ignoring <ref><element>); got %+v", len(elems), elems)
+	}
+	if elems[0].PageID != 1001 || elems[0].ElementV != "ar(a)-" || elems[0].ElementLang != "s" || elems[0].Position != 0 {
+		t.Errorf("elems[0] = %+v", elems[0])
+	}
+	if elems[1].PageID != 1001 || elems[1].ElementV != "gorn¹" || elems[1].Form != "lenited" || elems[1].Position != 1 {
+		t.Errorf("elems[1] = %+v", elems[1])
+	}
+
+	if len(infs) != 2 {
+		t.Fatalf("len(infs) = %d, want 2 (deduplicated); got %+v", len(infs), infs)
+	}
+	if infs[0].PageID != 1002 || infs[0].Form != "plural" || infs[0].SurfaceV != "eleni" || infs[0].RefSource != "PE17/67" || infs[0].Gloss != "stars" {
+		t.Errorf("infs[0] = %+v", infs[0])
+	}
+	if infs[1].PageID != 1002 || infs[1].Form != "allative" || infs[1].SurfaceV != "elenna" || infs[1].Variant != "poetic" {
+		t.Errorf("infs[1] = %+v", infs[1])
+	}
+}
+
+func TestGetFullEntryAndReverseCompoundsWithAndWithoutMorphologyTables(t *testing.T) {
+	// 1. Legacy database WITHOUT word_elements / word_inflections must degrade cleanly.
+	legacyPath := filepath.Join(t.TempDir(), "legacy.db")
+	rawLegacy, err := sql.Open("sqlite3", legacyPath)
+	if err != nil {
+		t.Fatalf("open legacy db: %v", err)
+	}
+	_, err = rawLegacy.Exec(`
+		CREATE TABLE words (
+			page_id INTEGER PRIMARY KEY, v TEXT NOT NULL, l TEXT NOT NULL, speech TEXT, gloss TEXT,
+			cat TEXT, mark TEXT, stem TEXT, from_v TEXT, tengwar TEXT, orthography TEXT,
+			parent_page_id INTEGER, notes_raw TEXT, notes_clean TEXT, search_document TEXT
+		);
+		CREATE TABLE word_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source TEXT NOT NULL, v TEXT, gloss TEXT);
+		CREATE TABLE word_derivations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source_v TEXT NOT NULL, source_lang TEXT, ref_source TEXT);
+		CREATE TABLE word_cognates (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, cognate_v TEXT NOT NULL, cognate_lang TEXT, ref_source TEXT);
+		INSERT INTO words (page_id, v, l, speech, gloss) VALUES (10, 'elen', 'q', 'n', 'star');
+	`)
+	if err != nil {
+		t.Fatalf("seed legacy db: %v", err)
+	}
+	_ = rawLegacy.Close()
+
+	legacyDB, err := NewDatabase(legacyPath)
+	if err != nil {
+		t.Fatalf("NewDatabase legacy: %v", err)
+	}
+	defer func() { _ = legacyDB.Close() }()
+
+	legacyDetail, err := legacyDB.GetFullEntry(10)
+	if err != nil {
+		t.Fatalf("GetFullEntry on legacy db failed: %v", err)
+	}
+	if legacyDetail == nil || len(legacyDetail.Elements) != 0 || len(legacyDetail.Inflections) != 0 || len(legacyDetail.UsedInCompounds) != 0 {
+		t.Fatalf("unexpected legacy detail: %+v", legacyDetail)
+	}
+	emptyRev, err := legacyDB.GetCompoundsByElement("elen", nil, 1, 20)
+	if err != nil || emptyRev.TotalCount != 0 {
+		t.Fatalf("GetCompoundsByElement on legacy db = (%+v, %v), want empty nil err", emptyRev, err)
+	}
+
+	// 2. Enriched database WITH word_elements + word_inflections resolves forward & reverse lookups.
+	richPath := filepath.Join(t.TempDir(), "rich.db")
+	rawRich, err := sql.Open("sqlite3", richPath)
+	if err != nil {
+		t.Fatalf("open rich db: %v", err)
+	}
+	_, err = rawRich.Exec(`
+		CREATE TABLE words (
+			page_id INTEGER PRIMARY KEY, v TEXT NOT NULL, l TEXT NOT NULL, speech TEXT, gloss TEXT,
+			cat TEXT, mark TEXT, stem TEXT, from_v TEXT, tengwar TEXT, orthography TEXT,
+			parent_page_id INTEGER, notes_raw TEXT, notes_clean TEXT, search_document TEXT
+		);
+		CREATE TABLE word_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source TEXT NOT NULL, v TEXT, gloss TEXT);
+		CREATE TABLE word_derivations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source_v TEXT NOT NULL, source_lang TEXT, ref_source TEXT);
+		CREATE TABLE word_cognates (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, cognate_v TEXT NOT NULL, cognate_lang TEXT, ref_source TEXT);
+		CREATE TABLE word_elements (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, element_v TEXT NOT NULL, element_lang TEXT NOT NULL, form TEXT, mark TEXT, position INTEGER DEFAULT 0);
+		CREATE TABLE word_inflections (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, form TEXT NOT NULL, surface_v TEXT NOT NULL, ref_source TEXT, gloss TEXT, variant TEXT);
+
+		INSERT INTO words (page_id, v, l, speech, gloss) VALUES
+			(1, 'ar(a)-', 's', 'pref', 'noble'),
+			(2, 'gorn¹', 's', 'adj', 'revered'),
+			(3, 'Aragorn', 's', 'masc-name', 'Revered King');
+		INSERT INTO word_elements (page_id, element_v, element_lang, form, position) VALUES
+			(3, 'ar(a)-', 's', '', 0),
+			(3, 'gorn¹', 's', 'lenited', 1);
+		INSERT INTO word_inflections (page_id, form, surface_v, ref_source, gloss, variant) VALUES
+			(2, 'plural', 'gyrn', 'PE17/31', 'revered ones', '');
+	`)
+	if err != nil {
+		t.Fatalf("seed rich db: %v", err)
+	}
+	_ = rawRich.Close()
+
+	richDB, err := NewDatabase(richPath)
+	if err != nil {
+		t.Fatalf("NewDatabase rich: %v", err)
+	}
+	defer func() { _ = richDB.Close() }()
+
+	aragorn, err := richDB.GetFullEntry(3)
+	if err != nil {
+		t.Fatalf("GetFullEntry(3) failed: %v", err)
+	}
+	if len(aragorn.Elements) != 2 {
+		t.Fatalf("len(aragorn.Elements) = %d, want 2", len(aragorn.Elements))
+	}
+	if aragorn.Elements[0].ResolvedPageID == nil || *aragorn.Elements[0].ResolvedPageID != 1 || aragorn.Elements[0].ResolvedGloss != "noble" {
+		t.Errorf("element 0 resolution failed: %+v", aragorn.Elements[0])
+	}
+	if aragorn.Elements[1].ResolvedPageID == nil || *aragorn.Elements[1].ResolvedPageID != 2 || aragorn.Elements[1].Form != "lenited" {
+		t.Errorf("element 1 resolution failed: %+v", aragorn.Elements[1])
+	}
+
+	gorn, err := richDB.GetFullEntry(2)
+	if err != nil {
+		t.Fatalf("GetFullEntry(2) failed: %v", err)
+	}
+	if gorn.UsedInCount != 1 || len(gorn.UsedInCompounds) != 1 || gorn.UsedInCompounds[0].V != "Aragorn" {
+		t.Errorf("reverse compound lookup on gorn failed: count=%d compounds=%+v", gorn.UsedInCount, gorn.UsedInCompounds)
+	}
+	if len(gorn.Inflections) != 1 || gorn.Inflections[0].Form != "plural" || gorn.Inflections[0].SurfaceV != "gyrn" {
+		t.Errorf("inflections on gorn failed: %+v", gorn.Inflections)
+	}
+
+	lang := "s"
+	rev, err := richDB.GetCompoundsByElement("ar(a)-", &lang, 1, 10)
+	if err != nil {
+		t.Fatalf("GetCompoundsByElement failed: %v", err)
+	}
+	if rev.TotalCount != 1 || len(rev.Entries) != 1 || rev.Entries[0].V != "Aragorn" {
+		t.Errorf("GetCompoundsByElement = %+v, want Aragorn", rev)
+	}
+}

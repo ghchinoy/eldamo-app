@@ -25,6 +25,7 @@ type LexiconStore interface {
 	GetFullEntry(pageID int64) (*db.FullEntryDetail, error)
 	GetConcordance(root string, page, pageSize int) (db.BrowseResult, error)
 	GetAttestationsBySource(source string, page, pageSize int) (db.BrowseResult, error)
+	GetCompoundsByElement(elementV string, lang *string, page, pageSize int) (db.BrowseResult, error)
 }
 
 // ToolHandler executes a single tool call and returns structured response data plus any cited WordEntries.
@@ -211,20 +212,59 @@ func RegisterLocalLexiconTools(
 			}
 			children = append(children, map[string]any{"page_id": ch.PageID, "v": ch.V, "l": ch.L, "gloss": ch.Gloss})
 		}
+		elems := make([]map[string]any, 0, len(detail.Elements))
+		for _, el := range detail.Elements {
+			m := map[string]any{"element_v": el.ElementV, "element_lang": el.ElementLang}
+			if el.Form != "" {
+				m["form"] = el.Form
+			}
+			if el.ResolvedGloss != "" {
+				m["gloss"] = el.ResolvedGloss
+			}
+			if el.ResolvedPageID != nil {
+				m["resolved_page_id"] = *el.ResolvedPageID
+			}
+			elems = append(elems, m)
+		}
+		infs := make([]map[string]any, 0, min(len(detail.Inflections), 12))
+		for i, inf := range detail.Inflections {
+			if i >= 12 {
+				break
+			}
+			m := map[string]any{"form": inf.Form, "surface_v": inf.SurfaceV}
+			if inf.RefSource != "" {
+				m["source"] = inf.RefSource
+			}
+			if inf.Gloss != "" {
+				m["gloss"] = inf.Gloss
+			}
+			infs = append(infs, m)
+		}
+		usedIn := make([]map[string]any, 0, min(len(detail.UsedInCompounds), 10))
+		for i, u := range detail.UsedInCompounds {
+			if i >= 10 {
+				break
+			}
+			usedIn = append(usedIn, map[string]any{"page_id": u.PageID, "v": u.V, "l": u.L, "gloss": u.Gloss})
+		}
 
 		out := map[string]any{
-			"found":       true,
-			"page_id":     detail.Entry.PageID,
-			"v":           detail.Entry.V,
-			"l":           detail.Entry.L,
-			"speech":      detail.Entry.Speech,
-			"mark":        detail.Entry.Mark,
-			"gloss":       detail.Entry.Gloss,
-			"notes":       truncateRunes(detail.Entry.NotesClean, maxEntryNoteRunes),
-			"derivations": derivs,
-			"cognates":    cogs,
-			"children":    children,
-			"refs":        refs,
+			"found":             true,
+			"page_id":           detail.Entry.PageID,
+			"v":                 detail.Entry.V,
+			"l":                 detail.Entry.L,
+			"speech":            detail.Entry.Speech,
+			"mark":              detail.Entry.Mark,
+			"gloss":             detail.Entry.Gloss,
+			"notes":             truncateRunes(detail.Entry.NotesClean, maxEntryNoteRunes),
+			"elements":          elems,
+			"used_in_compounds": usedIn,
+			"used_in_count":     detail.UsedInCount,
+			"inflections":       infs,
+			"derivations":       derivs,
+			"cognates":          cogs,
+			"children":          children,
+			"refs":              refs,
 		}
 		return out, []db.WordEntry{detail.Entry}, nil
 	})
@@ -277,6 +317,36 @@ func RegisterLocalLexiconTools(
 		}
 		items, cits := compactWordEntries(res.Entries)
 		return map[string]any{"source": source, "total_count": res.TotalCount, "entries": items}, cits, nil
+	})
+
+	reg.Register(ToolDeclaration{
+		Name:        "local__find_compounds_by_element",
+		Description: "Find Eldamo compound words or names built from a specific morphological element (reverse morpheme lookup, e.g. 'ar(a)-', 'elen', 'galad').",
+		ParametersJSONSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"element": map[string]any{"type": "string", "description": "Exact morphological element headword (e.g. 'ar(a)-', 'gorn¹', 'elen')."},
+				"lang":    map[string]any{"type": "string", "description": "Optional Eldamo language code filter (e.g. 's', 'q')."},
+				"limit":   map[string]any{"type": "integer", "description": "Maximum results to return (1-15, default 8)."},
+			},
+			"required": []string{"element"},
+		},
+	}, func(_ context.Context, args map[string]any) (map[string]any, []db.WordEntry, error) {
+		el := strings.TrimSpace(stringArg(args, "element"))
+		if el == "" {
+			return nil, nil, fmt.Errorf("element is required")
+		}
+		var langPtr *string
+		if lang := strings.TrimSpace(stringArg(args, "lang")); lang != "" {
+			langPtr = &lang
+		}
+		limit := clampLimit(intArg(args, "limit", defaultToolLimit))
+		res, err := store.GetCompoundsByElement(el, langPtr, 1, limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		items, cits := compactWordEntries(res.Entries)
+		return map[string]any{"element": el, "total_count": res.TotalCount, "entries": items}, cits, nil
 	})
 }
 

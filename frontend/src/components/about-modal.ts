@@ -6,7 +6,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-flex";
 import "@ghchinoy/lustrous-lit/components/lustrous-grid";
 import "@ghchinoy/lustrous-lit/components/lustrous-link";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
-import { invokeApi, DBInfo } from "../api";
+import { invokeApi, DBInfo, openExternalUrl } from "../api";
 
 @customElement("eldamo-about-modal")
 export class AboutModal extends LitElement {
@@ -125,7 +125,15 @@ export class AboutModal extends LitElement {
             <lustrous-text variant="body-small" muted block>
               Eldamo dataset (v${this.dbInfo?.dataset_version || "0.8.14"}) compiled and maintained by
               <strong>Paul Strack</strong> at
-              <lustrous-link href="https://eldamo.org" target="_blank" rel="noopener" variant="primary" underline="always">
+              <lustrous-link
+                href="https://eldamo.org"
+                variant="primary"
+                underline="always"
+                @click=${(e: Event) => {
+                  e.preventDefault();
+                  openExternalUrl("https://eldamo.org");
+                }}
+              >
                 Eldamo.org
               </lustrous-link>.
               Tengwar script rendering powered by <strong>Glaemscribe</strong> (Benjamin Babut, AGPLv3).

@@ -9,10 +9,12 @@ import "@ghchinoy/lustrous-lit/components/lustrous-side-panel";
 import "@ghchinoy/lustrous-lit/components/lustrous-spinner";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-tooltip";
-import { FullEntryDetail } from "../api";
+import { BrowseResult, FullEntryDetail, invokeApi } from "../api";
 import { transcribe, mapLanguageToMode } from "../services/glaemscribe";
 import { describeLanguage, describeMark, describeSpeech } from "../services/lexicon-glossary";
 import { tengwarStyles } from "../styles/tengwar-styles";
+import { WordEntry } from "./result-card";
+import "./concept-hint";
 
 interface AttestationRef {
   source: string;
@@ -76,6 +78,10 @@ export class EldamoRightRail extends LitElement {
 
   @state() private tengwarText = "";
   @state() private showAllAttestations = false;
+  @state() private showAllInflections = false;
+  @state() private showAllUsedIn = false;
+  @state() private extraUsedIn: WordEntry[] | null = null;
+  @state() private loadingUsedIn = false;
   private currentRequestId = 0;
 
   static styles = [
@@ -160,6 +166,65 @@ export class EldamoRightRail extends LitElement {
         color: var(--lustrous-color-primary);
       }
 
+      .element-formula {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--lustrous-space-xs);
+      }
+
+      .element-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--lustrous-space-xs);
+        padding-block: var(--lustrous-space-xs);
+        padding-inline: var(--lustrous-space-s);
+        border-radius: var(--lustrous-radius-s);
+        background-color: var(--lustrous-color-surface-container-high);
+        border: 1px solid var(--lustrous-color-outline-variant);
+      }
+
+      .element-plus {
+        color: var(--lustrous-color-on-surface-variant);
+        font-weight: 600;
+      }
+
+      .inflection-table {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--lustrous-color-outline-variant);
+        border-radius: var(--lustrous-radius-s);
+        overflow: hidden;
+        background-color: var(--lustrous-color-surface-container-low);
+      }
+
+      .inflection-row {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding-block: var(--lustrous-space-xs);
+        padding-inline: var(--lustrous-space-m);
+        border-top: 1px solid var(--lustrous-color-outline-variant);
+        overflow-wrap: break-word;
+      }
+
+      .inflection-row:first-child {
+        border-top: none;
+      }
+
+      .inflection-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--lustrous-space-s);
+        flex-wrap: wrap;
+      }
+
+      .inflection-surface {
+        font-weight: 600;
+        color: var(--eldamo-gold-bright);
+      }
+
       .attestation-group {
         display: flex;
         flex-direction: column;
@@ -202,6 +267,10 @@ export class EldamoRightRail extends LitElement {
   updated(changedProperties: Map<string, unknown>) {
     if (changedProperties.has("detail") && this.detail?.entry) {
       this.showAllAttestations = false;
+      this.showAllInflections = false;
+      this.showAllUsedIn = false;
+      this.extraUsedIn = null;
+      this.loadingUsedIn = false;
       const mode = mapLanguageToMode(this.detail.entry.l);
       const reqId = ++this.currentRequestId;
       transcribe(this.detail.entry.v, mode)
@@ -247,12 +316,46 @@ export class EldamoRightRail extends LitElement {
     );
   }
 
+  private async handleExpandUsedIn() {
+    const entry = this.detail?.entry;
+    if (!entry) return;
+    this.showAllUsedIn = true;
+    const total = this.detail?.used_in_count || 0;
+    const initial = this.detail?.used_in_compounds || [];
+    if (total <= initial.length || this.extraUsedIn !== null || this.loadingUsedIn) {
+      return;
+    }
+    this.loadingUsedIn = true;
+    const reqId = this.currentRequestId;
+    try {
+      const res = await invokeApi<BrowseResult>("get_compounds_by_element", {
+        element_v: entry.v,
+        lang: entry.l,
+        page: 1,
+        page_size: 100,
+      });
+      if (this.currentRequestId === reqId && Array.isArray(res?.entries)) {
+        this.extraUsedIn = res.entries.filter((c) => c.page_id !== entry.page_id);
+      }
+    } catch (e) {
+      console.warn("Failed to load full reverse compounds:", e);
+    } finally {
+      if (this.currentRequestId === reqId) {
+        this.loadingUsedIn = false;
+      }
+    }
+  }
+
   render() {
     const entry = this.detail?.entry;
     const refs = this.detail?.refs || [];
     const derivations = this.detail?.derivations || [];
     const cognates = this.detail?.cognates || [];
     const children = this.detail?.children || [];
+    const elements = this.detail?.elements || [];
+    const inflections = this.detail?.inflections || [];
+    const usedInAll = this.extraUsedIn ?? this.detail?.used_in_compounds ?? [];
+    const usedInCount = this.detail?.used_in_count || usedInAll.length;
 
     return html`
       <lustrous-side-panel
@@ -326,10 +429,162 @@ export class EldamoRightRail extends LitElement {
                     `
                   : ""}
 
+                ${elements.length > 0
+                  ? html`
+                      <lustrous-flex direction="column" gap="xs">
+                        <eldamo-concept-hint
+                          topic="compound-elements"
+                          heading=${`Compound Elements (${elements.length})`}
+                        ></eldamo-concept-hint>
+                        <div class="element-formula">
+                          ${elements.map(
+                            (el, idx) => html`
+                              ${idx > 0 ? html`<span class="element-plus" aria-hidden="true">+</span>` : ""}
+                              <div class="element-chip">
+                                <lustrous-text variant="body-small">
+                                  ${el.resolved_page_id
+                                    ? html`
+                                        <lustrous-link
+                                          variant="primary"
+                                          underline="always"
+                                          @click=${() => this.handleNavigateRef(el.resolved_page_id!)}
+                                        >
+                                          ${el.element_v}
+                                        </lustrous-link>
+                                      `
+                                    : html`<strong>${el.element_v}</strong>`}
+                                </lustrous-text>
+                                ${el.resolved_gloss
+                                  ? html`<lustrous-text variant="caption" muted>“${el.resolved_gloss}”</lustrous-text>`
+                                  : ""}
+                                ${el.form
+                                  ? html`<lustrous-badge size="compact">${el.form}</lustrous-badge>`
+                                  : ""}
+                              </div>
+                            `
+                          )}
+                        </div>
+                      </lustrous-flex>
+                    `
+                  : ""}
+
+                ${usedInAll.length > 0
+                  ? (() => {
+                      const visible = this.showAllUsedIn ? usedInAll : usedInAll.slice(0, 6);
+                      const remaining = Math.max(0, usedInCount - visible.length);
+                      return html`
+                        <lustrous-flex direction="column" gap="xs">
+                          <eldamo-concept-hint
+                            topic="used-in-compounds"
+                            heading=${`Used in Compounds (${usedInCount})`}
+                          ></eldamo-concept-hint>
+                          ${visible.map(
+                            (comp) => html`
+                              <div class="relation-item">
+                                <lustrous-link
+                                  variant="primary"
+                                  underline="always"
+                                  @click=${() => this.handleNavigateRef(comp.page_id)}
+                                >
+                                  ${comp.v} (${comp.l})
+                                </lustrous-link>
+                                <lustrous-text variant="caption" muted>${comp.gloss || ""}</lustrous-text>
+                              </div>
+                            `
+                          )}
+                          ${remaining > 0 && !this.showAllUsedIn
+                            ? html`
+                                <lustrous-button
+                                  size="xs"
+                                  variant="outline"
+                                  @click=${this.handleExpandUsedIn}
+                                >
+                                  Show all ${usedInCount} compounds
+                                </lustrous-button>
+                              `
+                            : this.loadingUsedIn
+                            ? html`<lustrous-spinner size="s" label="Loading compounds"></lustrous-spinner>`
+                            : this.showAllUsedIn && usedInAll.length > 6
+                            ? html`
+                                <lustrous-button
+                                  size="xs"
+                                  variant="outline"
+                                  @click=${() => (this.showAllUsedIn = false)}
+                                >
+                                  Collapse compounds
+                                </lustrous-button>
+                              `
+                            : ""}
+                        </lustrous-flex>
+                      `;
+                    })()
+                  : ""}
+
+                ${inflections.length > 0
+                  ? (() => {
+                      const maxVisible = 8;
+                      const visible = this.showAllInflections ? inflections : inflections.slice(0, maxVisible);
+                      const hiddenCount = inflections.length - visible.length;
+                      return html`
+                        <lustrous-flex direction="column" gap="xs">
+                          <eldamo-concept-hint
+                            topic="inflections"
+                            heading=${`Attested Inflections (${inflections.length})`}
+                          ></eldamo-concept-hint>
+                          <div class="inflection-table">
+                            ${visible.map(
+                              (inf) => html`
+                                <div class="inflection-row">
+                                  <div class="inflection-head">
+                                    <lustrous-text variant="body-small">
+                                      <span class="inflection-surface">${inf.surface_v}</span>
+                                    </lustrous-text>
+                                    <lustrous-badge size="compact">${inf.form}</lustrous-badge>
+                                  </div>
+                                  ${inf.gloss || inf.ref_source
+                                    ? html`
+                                        <lustrous-text variant="caption" muted>
+                                          ${inf.ref_source ? html`<span class="source-cite">[${inf.ref_source}]</span> ` : ""}${inf.gloss || ""}
+                                        </lustrous-text>
+                                      `
+                                    : ""}
+                                </div>
+                              `
+                            )}
+                          </div>
+                          ${hiddenCount > 0
+                            ? html`
+                                <lustrous-button
+                                  size="xs"
+                                  variant="outline"
+                                  @click=${() => (this.showAllInflections = true)}
+                                >
+                                  Show ${hiddenCount} more ${hiddenCount === 1 ? "inflection" : "inflections"}
+                                </lustrous-button>
+                              `
+                            : inflections.length > maxVisible
+                            ? html`
+                                <lustrous-button
+                                  size="xs"
+                                  variant="outline"
+                                  @click=${() => (this.showAllInflections = false)}
+                                >
+                                  Collapse inflections
+                                </lustrous-button>
+                              `
+                            : ""}
+                        </lustrous-flex>
+                      `;
+                    })()
+                  : ""}
+
                 ${derivations.length > 0
                   ? html`
                       <lustrous-flex direction="column" gap="xs">
-                        <lustrous-text class="section-title" variant="overline" block>Etymological Derivations</lustrous-text>
+                        <eldamo-concept-hint
+                          topic="derivations"
+                          heading="Etymological Derivations"
+                        ></eldamo-concept-hint>
                         ${derivations.map(
                           (d) => html`
                             <div class="relation-item">
@@ -357,7 +612,10 @@ export class EldamoRightRail extends LitElement {
                 ${cognates.length > 0
                   ? html`
                       <lustrous-flex direction="column" gap="xs">
-                        <lustrous-text class="section-title" variant="overline" block>Cross-Language Cognates</lustrous-text>
+                        <eldamo-concept-hint
+                          topic="cognates"
+                          heading="Cross-Language Cognates"
+                        ></eldamo-concept-hint>
                         ${cognates.map(
                           (c) => html`
                             <div class="relation-item">
@@ -414,9 +672,10 @@ export class EldamoRightRail extends LitElement {
                       const hiddenGroupCount = groups.length - visibleGroups.length;
                       return html`
                         <lustrous-flex direction="column" gap="s">
-                          <lustrous-text class="section-title" variant="overline" block>
-                            Source Attestations (${refs.length} across ${groups.length} ${groups.length === 1 ? "work" : "works"})
-                          </lustrous-text>
+                          <eldamo-concept-hint
+                            topic="attestations"
+                            heading=${`Source Attestations (${refs.length} across ${groups.length} ${groups.length === 1 ? "work" : "works"})`}
+                          ></eldamo-concept-hint>
                           ${visibleGroups.map(
                             (group) => html`
                               <div class="attestation-group">

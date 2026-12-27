@@ -42,6 +42,7 @@ function formatToolLabel(name: string): string {
     local__get_entry: "Entry Details",
     local__get_concordance: "Root Concordance",
     local__get_attestations_by_source: "Source Attestations",
+    local__find_compounds_by_element: "Compound Element Lookup",
   };
   return labels[name] || name;
 }

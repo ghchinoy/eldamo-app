@@ -54,6 +54,15 @@ func (f *fakeLexiconStore) GetAttestationsBySource(source string, _, _ int) (db.
 	return db.BrowseResult{}, nil
 }
 
+func (f *fakeLexiconStore) GetCompoundsByElement(elementV string, _ *string, _, _ int) (db.BrowseResult, error) {
+	if elementV == "elen" {
+		if e, ok := f.entries[101]; ok {
+			return db.BrowseResult{Entries: []db.WordEntry{e}, TotalCount: 1, Page: 1, PageSize: 1}, nil
+		}
+	}
+	return db.BrowseResult{}, nil
+}
+
 type scriptedProvider struct {
 	steps []func(ctx context.Context, req TurnRequest, onChunk func(StreamChunk)) (*TurnResponse, error)
 	calls int
@@ -84,16 +93,16 @@ func TestSessionToolLoopAndCitationDeduplication(t *testing.T) {
 		return store.SearchFTS(query, nil, nil, limit)
 	})
 
-	if len(reg.Declarations()) != 5 {
-		t.Fatalf("registered tools = %d, want 5", len(reg.Declarations()))
+	if len(reg.Declarations()) != 6 {
+		t.Fatalf("registered tools = %d, want 6", len(reg.Declarations()))
 	}
 
 	provider := &scriptedProvider{
 		steps: []func(context.Context, TurnRequest, func(StreamChunk)) (*TurnResponse, error){
 			// Round 1: model invokes local__search_fts and local__get_entry (overlapping page_id 101)
 			func(_ context.Context, req TurnRequest, _ func(StreamChunk)) (*TurnResponse, error) {
-				if len(req.Tools) != 5 {
-					t.Errorf("round 1 tool count = %d, want 5", len(req.Tools))
+				if len(req.Tools) != 6 {
+					t.Errorf("round 1 tool count = %d, want 6", len(req.Tools))
 				}
 				return &TurnResponse{
 					ToolCalls: []ToolCall{

@@ -62,12 +62,34 @@ type WordCognate struct {
 	ResolvedPageID *int64  `json:"resolved_page_id,omitempty"`
 }
 
+type WordElement struct {
+	ElementV       string `json:"element_v"`
+	ElementLang    string `json:"element_lang"`
+	Form           string `json:"form,omitempty"`
+	Mark           string `json:"mark,omitempty"`
+	Position       int    `json:"position"`
+	ResolvedPageID *int64 `json:"resolved_page_id,omitempty"`
+	ResolvedGloss  string `json:"resolved_gloss,omitempty"`
+}
+
+type WordInflection struct {
+	Form      string `json:"form"`
+	SurfaceV  string `json:"surface_v"`
+	RefSource string `json:"ref_source,omitempty"`
+	Gloss     string `json:"gloss,omitempty"`
+	Variant   string `json:"variant,omitempty"`
+}
+
 type FullEntryDetail struct {
-	Entry       WordEntry        `json:"entry"`
-	Refs        []WordRef        `json:"refs"`
-	Derivations []WordDerivation `json:"derivations"`
-	Cognates    []WordCognate    `json:"cognates"`
-	Children    []WordEntry      `json:"children"`
+	Entry           WordEntry        `json:"entry"`
+	Refs            []WordRef        `json:"refs"`
+	Derivations     []WordDerivation `json:"derivations"`
+	Cognates        []WordCognate    `json:"cognates"`
+	Children        []WordEntry      `json:"children"`
+	Elements        []WordElement    `json:"elements,omitempty"`
+	UsedInCompounds []WordEntry      `json:"used_in_compounds,omitempty"`
+	UsedInCount     int              `json:"used_in_count,omitempty"`
+	Inflections     []WordInflection `json:"inflections,omitempty"`
 }
 
 type LanguageMeta struct {
@@ -597,12 +619,145 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 		children = append(children, cWord)
 	}
 
+	// Optional morphology enrichment (backward-compatible with older eldamo.db files).
+	var elements []WordElement
+	var usedInCompounds []WordEntry
+	var usedInCount int
+	if d.hasTable("word_elements") {
+		elRows, elErr := d.db.Query(`
+			SELECT e.element_v, e.element_lang, COALESCE(e.form, ''), COALESCE(e.mark, ''), COALESCE(e.position, 0),
+			       w.page_id, COALESCE(w.gloss, '')
+			FROM word_elements e
+			LEFT JOIN words w ON w.v = e.element_v AND (e.element_lang = '' OR w.l = e.element_lang)
+			WHERE e.page_id = ?
+			GROUP BY e.id
+			ORDER BY e.position ASC, e.id ASC`, pageID)
+		if elErr == nil {
+			defer func() { _ = elRows.Close() }()
+			for elRows.Next() {
+				var el WordElement
+				var resPID sql.NullInt64
+				if scanErr := elRows.Scan(&el.ElementV, &el.ElementLang, &el.Form, &el.Mark, &el.Position, &resPID, &el.ResolvedGloss); scanErr == nil {
+					if resPID.Valid {
+						el.ResolvedPageID = &resPID.Int64
+					}
+					elements = append(elements, el)
+				}
+			}
+		}
+
+		revRes, revErr := d.GetCompoundsByElement(entry.V, &entry.L, 1, 12)
+		if revErr == nil && revRes.TotalCount > 0 {
+			usedInCount = int(revRes.TotalCount)
+			for _, c := range revRes.Entries {
+				if c.PageID != entry.PageID {
+					usedInCompounds = append(usedInCompounds, c)
+				}
+			}
+		}
+	}
+
+	var inflections []WordInflection
+	if d.hasTable("word_inflections") {
+		infRows, infErr := d.db.Query(`
+			SELECT form, surface_v, COALESCE(ref_source, ''), COALESCE(gloss, ''), COALESCE(variant, '')
+			FROM word_inflections
+			WHERE page_id = ?
+			ORDER BY lower(form) ASC, lower(surface_v) ASC, id ASC`, pageID)
+		if infErr == nil {
+			defer func() { _ = infRows.Close() }()
+			for infRows.Next() {
+				var inf WordInflection
+				if scanErr := infRows.Scan(&inf.Form, &inf.SurfaceV, &inf.RefSource, &inf.Gloss, &inf.Variant); scanErr == nil {
+					inflections = append(inflections, inf)
+				}
+			}
+		}
+	}
+
 	return &FullEntryDetail{
-		Entry:       entry,
-		Refs:        refs,
-		Derivations: derivations,
-		Cognates:    cognates,
-		Children:    children,
+		Entry:           entry,
+		Refs:            refs,
+		Derivations:     derivations,
+		Cognates:        cognates,
+		Children:        children,
+		Elements:        elements,
+		UsedInCompounds: usedInCompounds,
+		UsedInCount:     usedInCount,
+		Inflections:     inflections,
+	}, nil
+}
+
+func (d *Database) hasTable(tableName string) bool {
+	if d == nil || d.db == nil {
+		return false
+	}
+	var exists int
+	err := d.db.QueryRow("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1", tableName).Scan(&exists)
+	return err == nil && exists == 1
+}
+
+// GetCompoundsByElement returns paginated entries whose <element> breakdown references elementV (and optional lang).
+func (d *Database) GetCompoundsByElement(elementV string, lang *string, page, pageSize int) (BrowseResult, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 50
+	}
+	trimmed := strings.TrimSpace(elementV)
+	if trimmed == "" || !d.hasTable("word_elements") {
+		return BrowseResult{Entries: []WordEntry{}, Page: page, PageSize: pageSize}, nil
+	}
+
+	offset := (page - 1) * pageSize
+	where := "e.element_v = ?"
+	args := []any{trimmed}
+	if lang != nil && strings.TrimSpace(*lang) != "" {
+		where += " AND e.element_lang = ?"
+		args = append(args, strings.TrimSpace(*lang))
+	}
+
+	var totalCount int64
+	countSQL := "SELECT COUNT(DISTINCT w.page_id) FROM word_elements e JOIN words w ON w.page_id = e.page_id WHERE " + where
+	_ = d.db.QueryRow(countSQL, args...).Scan(&totalCount)
+
+	querySQL := `SELECT DISTINCT w.page_id, w.v, w.l, COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.cat, ''), COALESCE(w.mark, ''), COALESCE(w.stem, ''), COALESCE(w.from_v, ''), COALESCE(w.tengwar, ''), COALESCE(w.orthography, ''), w.parent_page_id, COALESCE(w.notes_clean, ''), COALESCE(w.notes_raw, '')
+                 FROM word_elements e
+                 JOIN words w ON w.page_id = e.page_id
+                 WHERE ` + where + `
+                 ORDER BY lower(w.v) ASC, w.page_id ASC LIMIT ? OFFSET ?`
+	queryArgs := append(append([]any{}, args...), pageSize, offset)
+
+	rows, err := d.db.Query(querySQL, queryArgs...)
+	if err != nil {
+		return BrowseResult{}, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	entries := []WordEntry{}
+	for rows.Next() {
+		var entry WordEntry
+		var parentID sql.NullInt64
+		err := rows.Scan(
+			&entry.PageID, &entry.V, &entry.L, &entry.Speech, &entry.Gloss,
+			&entry.Cat, &entry.Mark, &entry.Stem, &entry.FromV, &entry.Tengwar,
+			&entry.Orthography, &parentID, &entry.NotesClean, &entry.NotesRaw,
+		)
+		if err != nil {
+			return BrowseResult{}, err
+		}
+		if parentID.Valid {
+			entry.ParentPageID = &parentID.Int64
+		}
+		entries = append(entries, entry)
+	}
+
+	return BrowseResult{
+		Entries:    entries,
+		TotalCount: totalCount,
+		Page:       page,
+		PageSize:   pageSize,
 	}, nil
 }
 

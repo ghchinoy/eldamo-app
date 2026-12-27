@@ -5,12 +5,48 @@ export const isWails = () =>
   typeof window !== "undefined" &&
   Boolean((window as any).go?.app?.App || (window as any).go?.main?.App);
 
+/** Opens an external https:// URL in the user's system browser (Wails WKWebView ignores target="_blank"). */
+export function openExternalUrl(url: string): void {
+  const trimmed = (url || "").trim();
+  if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
+    return;
+  }
+  const win = window as any;
+  if (win.runtime?.BrowserOpenURL) {
+    win.runtime.BrowserOpenURL(trimmed);
+    return;
+  }
+  window.open(trimmed, "_blank", "noopener,noreferrer");
+}
+
+export interface WordElement {
+  element_v: string;
+  element_lang: string;
+  form?: string;
+  mark?: string;
+  position: number;
+  resolved_page_id?: number;
+  resolved_gloss?: string;
+}
+
+export interface WordInflection {
+  form: string;
+  surface_v: string;
+  ref_source?: string;
+  gloss?: string;
+  variant?: string;
+}
+
 export interface FullEntryDetail {
   entry: WordEntry;
   refs: Array<{ source: string; v: string; gloss: string }>;
   derivations: Array<{ source_v: string; source_lang?: string; ref_source?: string; resolved_page_id?: number }>;
   cognates: Array<{ cognate_v: string; cognate_lang?: string; ref_source?: string; resolved_page_id?: number }>;
   children: Array<WordEntry>;
+  elements?: WordElement[];
+  used_in_compounds?: WordEntry[];
+  used_in_count?: number;
+  inflections?: WordInflection[];
 }
 
 export interface Category {
@@ -185,6 +221,14 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     if (cmd === "get_entry") {
       const pid = Number(args?.page_id ?? args?.pageId);
       return (await app.GetEntry(pid)) as T;
+    }
+    if (cmd === "get_compounds_by_element") {
+      return (await app.GetCompoundsByElement(
+        args?.element_v ?? args?.elementV ?? "",
+        args?.lang ?? null,
+        args?.page ?? null,
+        args?.page_size ?? args?.pageSize ?? null
+      )) as T;
     }
     if (cmd === "get_category_tree") {
       return (await app.GetCategoryTree()) as T;

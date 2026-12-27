@@ -25,8 +25,10 @@ import {
   DB_DOWNLOAD_URLS,
   DBVariant,
   DBInfo,
+  openExternalUrl,
 } from "../api";
 import { getThemePreference, setThemePreference, ThemePreference } from "../services/theme";
+import { getLearningMode, setLearningMode } from "../services/linguistics-guide";
 
 @customElement("eldamo-settings-view")
 export class EldamoSettingsView extends LitElement {
@@ -38,6 +40,7 @@ export class EldamoSettingsView extends LitElement {
 
   @property({ type: String }) activeTab: "appearance" | "database" | "apikey" = "appearance";
   @state() private themePref: ThemePreference = "auto";
+  @state() private learningMode = false;
   @state() private aiEnabled = true;
   @state() private apiKey = "";
   @state() private showApiKey = false;
@@ -105,6 +108,7 @@ export class EldamoSettingsView extends LitElement {
   async connectedCallback() {
     super.connectedCallback();
     this.themePref = getThemePreference();
+    this.learningMode = getLearningMode();
     this.aiEnabled = loadAIEnabled();
     this.apiKey = await loadApiKey();
     this.savedHasKey = Boolean(this.apiKey.trim());
@@ -141,6 +145,11 @@ export class EldamoSettingsView extends LitElement {
   private handleThemeChange(pref: ThemePreference) {
     this.themePref = pref;
     setThemePreference(pref);
+  }
+
+  private handleLearningModeToggle(e: CustomEvent<{ checked: boolean }>) {
+    this.learningMode = Boolean(e.detail?.checked);
+    setLearningMode(this.learningMode);
   }
 
   private handleAIEnabledChange(e: CustomEvent<{ checked: boolean }>) {
@@ -245,6 +254,25 @@ export class EldamoSettingsView extends LitElement {
                   >
                     Dark
                   </lustrous-button>
+                </lustrous-flex>
+              </div>
+
+              <div class="card">
+                <lustrous-flex align="center" justify="space-between" gap="m" wrap="wrap">
+                  <lustrous-flex direction="column" gap="xs">
+                    <lustrous-text class="card-title" variant="headline-small" heading="3">
+                      Linguistics Learning Mode
+                    </lustrous-text>
+                    <lustrous-text variant="body-small" muted block>
+                      Automatically show plain-English explanations ("what it is" &amp; "how to use it") for
+                      compound elements, inflections, derivations, cognates, and attestations in Entry Details.
+                    </lustrous-text>
+                  </lustrous-flex>
+                  <lustrous-switch
+                    aria-label="Enable Linguistics Learning Mode"
+                    ?checked=${this.learningMode}
+                    @lustrous-change=${this.handleLearningModeToggle}
+                  ></lustrous-switch>
                 </lustrous-flex>
               </div>
             `
@@ -470,10 +498,12 @@ export class EldamoSettingsView extends LitElement {
                   Need a key? Create one at
                   <lustrous-link
                     href="https://aistudio.google.com/apikey"
-                    target="_blank"
-                    rel="noopener"
                     variant="primary"
                     underline="always"
+                    @click=${(e: Event) => {
+                      e.preventDefault();
+                      openExternalUrl("https://aistudio.google.com/apikey");
+                    }}
                   >
                     Google AI Studio
                   </lustrous-link>.
