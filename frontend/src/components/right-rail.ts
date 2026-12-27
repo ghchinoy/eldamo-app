@@ -318,6 +318,11 @@ export class EldamoRightRail extends LitElement {
       }
 
       .source-meta-line {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--lustrous-space-s);
+        flex-wrap: wrap;
         font-size: 0.75rem;
         color: var(--lustrous-color-on-surface-variant);
       }
@@ -945,7 +950,26 @@ export class EldamoRightRail extends LitElement {
                                     </lustrous-text>
                                   </lustrous-flex>
                                   ${sourceDef
-                                    ? html`<div class="source-meta-line">${sourceDef.name}</div>`
+                                    ? html`
+                                        <div class="source-meta-line">
+                                          <span>${sourceDef.name}</span>
+                                          ${sourceDef.eldamo_url
+                                            ? html`
+                                                <lustrous-link
+                                                  href=${sourceDef.eldamo_url}
+                                                  variant="muted"
+                                                  underline="hover"
+                                                  @click=${(e: Event) => {
+                                                    e.preventDefault();
+                                                    openExternalUrl(sourceDef.eldamo_url!);
+                                                  }}
+                                                >
+                                                  Eldamo ref ↗
+                                                </lustrous-link>
+                                              `
+                                            : ""}
+                                        </div>
+                                      `
                                     : ""}
                                   ${group.items.map(
                                     (r) => html`
@@ -1033,21 +1057,6 @@ export class EldamoRightRail extends LitElement {
                       >
                         Open on Eldamo.org ↗
                       </lustrous-link>
-                      ${refs.length > 0
-                        ? html`
-                            <lustrous-link
-                              href="https://cite.digitaltolkien.com/"
-                              variant="muted"
-                              underline="hover"
-                              @click=${(e: Event) => {
-                                e.preventDefault();
-                                openExternalUrl("https://cite.digitaltolkien.com/");
-                              }}
-                            >
-                              Cite Tolkien ↗
-                            </lustrous-link>
-                          `
-                        : ""}
                     </div>
                   </div>
                 </lustrous-flex>
