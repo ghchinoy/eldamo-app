@@ -47,6 +47,14 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Tolkien Linguistics 101',
+          items: [
+            { label: 'Morphology & Inflections', slug: 'linguistics/morphology-compounds' },
+            { label: 'Syllables, Weight & Stress', slug: 'linguistics/prosody-stress' },
+            { label: 'Sound Laws, Cognates & Periods', slug: 'linguistics/sound-laws-cognates' },
+          ],
+        },
+        {
           label: 'Advanced Users',
           items: [
             { label: 'Etymology & Source Concordance', slug: 'advanced/etymology-concordance' },

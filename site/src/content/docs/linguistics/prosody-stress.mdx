@@ -1,0 +1,47 @@
+---
+title: Syllables, Weight & Stress (Prosody)
+description: Learn Tolkien’s Appendix E pronunciation and stress rules for Quenya and Sindarin, and how Eldamo Desktop analyzes syllables 100% offline.
+---
+
+One of the quickest ways to make Quenya and Sindarin sound authentic aloud is getting **word stress** right. Unlike English — where stress can be unpredictable — Tolkien defined clear, Latin-like prosodic rules in **Appendix E of *The Lord of the Rings***.
+
+Eldamo Desktop includes a pure offline **Appendix E Prosody Analyzer** that splits Quenya and Sindarin words into syllables, classifies each syllable’s **weight**, and highlights the **stressed syllable** in **CAPITAL LETTERS**.
+
+## Where to find it in Eldamo Desktop
+
+- **Entry Details rail:** Open any Quenya or Sindarin entry to see its **Syllables & Stress** breakdown (with `L`, `H`, or `SH` weight badges) right below the Tengwar rendering.
+- **Tengwar Transliterator:** Type any Quenya or Sindarin phrase into the **Tengwar** tab to see live syllable and stress analysis for every word alongside its Elvish script.
+- **Optional Lexicon Assistant:** When AI is enabled, the assistant can also invoke the local prosody analyzer to verify pronunciation questions accurately rather than guessing.
+
+## How Tolkien’s Appendix E stress rule works
+
+Tolkien’s rule depends on how many syllables a word has, and on the **weight** of the **penultimate** (second-to-last) syllable:
+
+1. **One-syllable words** carry stress on that syllable (*êl*, *nîn*).
+2. **Two-syllable words** always stress the **first** syllable: **`EL`·en**, **`MEL`·lon**, **`AR`·an**.
+3. **Three or more syllables:**
+   - Look at the **second-to-last (penultimate)** syllable.
+   - If it is **Heavy (`H`)** or **Superheavy (`SH`)**, stress lands **there**: `im·` **`LAD`** `·ris`, `el·` **`BER`** `·eth`, `oi·o·` **`LOS`** `·së`.
+   - If it is **Light (`L`)**, stress shifts one syllable earlier to the **third-to-last (antepenultimate)** syllable: **`EL`** `·da·mar`, **`VA`** `·li·nor`.
+
+## Syllable weight: Light, Heavy, and Superheavy
+
+What makes a syllable Heavy instead of Light?
+
+| Weight | Badge | What it contains | Example syllable |
+|---|---|---|---|
+| **Light** | `L` | Ends in a **short vowel** (open syllable) | `da` in `EL·da·mar` |
+| **Heavy** | `H` | Contains a **long vowel** (`á`, `í`, `û`), a **diphthong** (`ai`, `oi`, `au`, etc.), **or** ends in a **consonant** (closed syllable) | `lad` in `im·LAD·ris`; `sí` in `SÍ·la` |
+| **Superheavy** | `SH` | Both contains a **long vowel or diphthong** *and* ends in a **consonant** | `dûr` in `BA·rad-DÛR` |
+
+### Language-aware diphthongs & compounds
+
+- **Quenya vs. Sindarin diphthongs:** Vowel pairs behave differently between languages. For example, **`ae`** is a diphthong in Sindarin (one syllable, as in *Belegaer*), whereas **`ai, au, eu, iu, oi, ui`** are the canonical diphthongs in Quenya (other vowel pairs like `ea` in *Eärendil* split across two syllables in hiatus).
+- **Hyphenated compounds:** Hyphenated names are analyzed as separate stress domains — for example **`BA`·rad-`DÛR`** receives stress on both halves.
+
+## Credit & Further Reading
+
+- Our offline prosody engine is adapted from and validated against the Appendix E syllabification and stress oracle in James Tauber’s [Digital Tolkien Project](https://digitaltolkien.com/) (`arda`).
+- [Quenya Phonetics Index on Eldamo.org](https://eldamo.org/content/phonetic-indexes/phonetics-q.html) — Paul Strack’s reference for Quenya vowels, diphthongs, consonants, and stress.
+- [Sindarin Phonetics Index on Eldamo.org](https://eldamo.org/content/phonetic-indexes/phonetics-s.html) — Sindarin phonology, diphthongs, and consonant clusters.
+- See also [Tengwar Transliteration](../../getting-started/tengwar/) for rendering your words in Elvish script.

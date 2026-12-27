@@ -12,31 +12,54 @@ Eldamo Desktop is built for deep comparative research across Tolkien’s linguis
 
 Clicking any word card opens the docked **Entry Details** side panel beside your search results:
 
-- **Etymological Derivations:** Traces parent roots (for example, Quenya *elen* ← Primitive Elvish `EL`). Click any linked root to inspect it immediately.
-- **Cross-Language Cognates:** Jump between sibling tongues (for example, Quenya *elen* ↔ Sindarin *êl*).
-- **Derived Words / Children:** Browse compounds and derived formations descending from the current word or root (such as *elenath* and *elendil*).
+- **Syllables & Stress:** Offline Appendix E syllabification, syllable weight (`L`, `H`, `SH`), and primary stress for Quenya and Sindarin words (see [Syllables, Weight & Stress](../../linguistics/prosody-stress/)).
+- **Compound Elements, Used in Compounds & Inflections:** Clickable morpheme breakdowns, reverse compound lookups, and attested grammatical paradigms (see [Morphology, Compounds & Inflections](../../linguistics/morphology-compounds/)).
+- **Diachronic Sound Changes:** Step-by-step historical sound laws linking ancestral forms to the current entry, with clickable rule pills and Paul Strack’s notes.
+- **Etymological Derivations & Cognate Matrix:** Trace parent roots upward, jump to sibling cognates, or click **Compare Cognate Matrix** to compare all related dialects side by side.
+- **Cross-Period Links:** Follow `combine`, `deprecated`, `see`, and `related` links across Tolkien’s Early, Middle, and Late drafts.
 
 <figure class="eldamo-shot">
   <Image src={searchLight} alt="Entry Details rail showing etymological derivations, cognates, derived children, and grouped LotR and Let source attestations" />
   <figcaption>Source Attestations are grouped by primary work and link straight into Source Concordance.</figcaption>
 </figure>
 
-## Grouped source attestations & Concordance deep-links
+## Source Attestations
 
 Entries often appear across dozens of manuscripts (*The Lord of the Rings*, *The Silmarillion*, *Parma Eldalamberon*, *Vinyar Tengwar*, *The War of the Jewels*, and *The Letters of J.R.R. Tolkien*).
 
 In **Entry Details**, attestations are automatically:
 1. **Grouped by primary work** (`LotR`, `S`, `UT`, `Let`, `PE17`–`PE22`, `VT47`–`VT49`, `WJ`, `PM`, `MR`, `Ety`, etc.) in scholarly priority order.
-2. **Kept scannable** — entries with many sources collapse cleanly with a **Show more sources** toggle.
-3. **Deep-linked to Concordance** — click any work pill (such as `LotR` or `PE17`) to switch directly to the **Concordance** tab filtered to that bibliographic source.
+2. **Annotated with full bibliography tooltips** — hover any source pill to see the complete publication title, author/editor, and year, or open its canonical reference page on Eldamo.org.
+3. **Kept scannable** — entries with many sources collapse cleanly with a **Show more sources** toggle.
+4. **Deep-linked to Concordance** — click any work pill (such as `LotR` or `PE17`) to switch directly to the **Concordance** tab filtered to that bibliographic source.
 
-## Source Concordance view
+## Source Concordance and Sound-Law Explorer
 
-Open **Concordance** from the sidebar to explore in two ways:
+Open **Concordance** from the sidebar to explore in three ways:
 - **Root Stem Concordance:** Enter an etymological root such as `KAL`, `EL`, or `GAL` to see every word across all languages descending from that stem.
 - **Bibliographic Source Citations:** Pick any published text or manuscript volume (`PE17`, `WJ`, `Let`, `LotR`) to browse attested entries from that source.
+- **Sound-Law Explorer:** Filter Eldamo’s 2,500+ diachronic phonetic rules by language (`q`, `s`, `t`, `ad`, `n`, etc.), search by description or sound shift (for example `short final vowels vanished` or `[ae] > [ē]`), and inspect every attested word demonstrating that rule.
+
+## Scholarly Citations and Reference Links
+
+At the bottom of **Entry Details**, the **Cite & Reference** card generates ready-to-paste citations crediting Paul Strack’s Eldamo (CC BY 4.0) alongside the entry’s underlying Tolkien manuscript references:
+
+- **Markdown** — ideal for research notes, wikis, and forum discussions.
+- **Plain Text** — clean prose citation for essays and emails.
+- **BibTeX** — ready for LaTeX, Zotero, and academic bibliographies.
+- **Open on Eldamo.org** — jumps directly to the canonical entry permalink (`eldamo.org/content/words/word-<id>.html`).
+
+### Eldamo Citations vs. Cite Tolkien
+
+Eldamo references Tolkien’s published books using **print-edition page and line numbers** (for example, `LotR/0377.3306` refers to the 50th Anniversary Edition page and line). If you are writing academic prose and need **edition-independent structural citations** (`Book.Chapter.Paragraph`, such as `LotR 2.8.15`), see the Digital Tolkien Project’s **[Cite Tolkien](https://cite.digitaltolkien.com/)** standard as a companion reference.
 
 ## Pinned & Recent Entries
 
 - Every word you inspect is automatically added to **Recent Entries** in the left sidebar (up to 15 entries).
 - Hover any recent entry and click the **Pin** button to keep frequently referenced roots or grammar notes pinned across sessions.
+
+## Further Reading on Eldamo.org
+
+- [Eldamo References & Bibliography Index](https://eldamo.org/content/references/index.html) — Paul Strack’s complete key to all 154 source abbreviations (`LotR`, `PE17`, `VT`, `WJ`, `Ety`, etc.).
+- [Quenya Phonetics Index](https://eldamo.org/content/phonetic-indexes/phonetics-q.html) and [Sindarin Phonetics Index](https://eldamo.org/content/phonetic-indexes/phonetics-s.html) — full historical sound-law catalogues on Eldamo.org.
+- [Cite Tolkien (Digital Tolkien Project)](https://cite.digitaltolkien.com/) — edition-independent structural citation identifiers for Tolkien’s narrative texts.
