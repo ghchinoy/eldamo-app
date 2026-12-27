@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+_Tolkien Linguistic Workbench & Educational Suite: offline morphology and inflections, Appendix E prosody analyzer, comparative cognate matrix with conceptual-period filters, diachronic sound-law explorer, scholarly citations, and Tolkien Linguistics 101 learner guides._
+
+### Added
+
+- **Morphology, compounds & attested inflections:** ingest `16,412` `<element>` compound links and `17,233` deduplicated attested `<inflect>` paradigm rows into SQLite (`word_elements`, `word_inflections`) in both `cmd/builder` and local DB builds, with clickable Compound Elements, reverse **Used in Compounds** lookup (`GetCompoundsByElement`), **Attested Inflections** table, and `local__find_compounds_by_element` assistant tool `[eldamo-app-0mr.1]`.
+- **Offline Appendix E Prosody Analyzer:** add pure offline Go syllabification, syllable weight (`Light`, `Heavy`, `Superheavy`), and primary stress analysis for Quenya and Sindarin (`internal/prosody`, validated against 40/40 canonical `arda` oracle words) surfaced in Entry Details, live in the Tengwar Transliterator, and via `local__analyze_prosody` `[eldamo-app-0mr.4]`.
+- **Comparative Etymology & Stratigraphy:** ingest `14,903` cross-period editorial relations (`deprecated`, `combine`, `see`, `related`) and language-tagged cognates into `word_relations`, add **Conceptual Period** (`Late`, `Middle`, `Early`, `Neo-Elvish`) and **Reliability** (`Attested Tolkien Only`, `Exclude Neo-Elvish`, `Neo / Reconstructed`) filters across Search and Browse A–Z, and add the **Compare Cognate Matrix** modal (`GetCognateMatrix`, `local__compare_cognates`) `[eldamo-app-0mr.3]`.
+- **Diachronic Phonology & Sound-Law Explorer:** ingest `2,520` historical phonetic rules and `15,829` word sound-change steps (`phonetic_rules`, `word_sound_changes`), add the **Sound-Law Explorer** mode in Concordance (`ListPhoneticRules`, `GetSoundLawExamples`, `local__list_sound_laws`), and display clickable **Diachronic Sound Changes** on Entry Details `[eldamo-app-0mr.2]`.
+- **Scholarly citations & bibliographic tooltips:** ingest all `154` `<source>` definitions into SQLite (`sources`), display bibliographic hover tooltips and per-source `eldamo.org` reference links (`ref-<prefix>.html`) on grouped attestations, and add a one-click **Cite & Reference** card (Markdown, Plain Text, BibTeX, and canonical `eldamo.org` word permalinks) `[eldamo-app-0mr.5]`.
+- **Linguistics Learning Mode & Tolkien Linguistics 101 docs:** add reusable `<eldamo-concept-hint>` plain-English explainers across all 11 linguistic sections with a **Settings → Appearance → Linguistics Learning Mode** toggle, publish three **Tolkien Linguistics 101** learner guides on the Astro Starlight site with curated **Further Reading on Eldamo.org** links and upfront CC BY 4.0 Paul Strack attribution, and deep-link every in-app `Read guide ↗` button to its exact guide anchor `[eldamo-app-0mr.6]`, `[eldamo-app-0mr.7]`, `[eldamo-app-0mr.8]`.
+- **Offline Telerin Tengwar mode:** enable the bundled pure-JS `telerin-tengwar-glaemscrafu` mode and add a **Beleriand: Doors of Durin** sample preset in the Tengwar Transliterator.
+
+### Changed
+
+- **Dataset refresh (`dataset-latest`):** republish both `eldamo-db.zip` (`120.9 MB`) and `eldamo-db-fts.zip` (`17.6 MB`) with all 6 new linguistic tables populated while preserving all `35,944` `gemini-embedding-2` vectors (all backend queries remain legacy-DB safe via `hasTable` guards).
+- **Wails external links:** route all external documentation and `eldamo.org` links through `openExternalUrl()` (`window.runtime.BrowserOpenURL`) so links open reliably in the system browser from macOS WKWebView.
+
+### Fixed
+
+- **Lexicon Assistant multi-round tool calls:** force final text synthesis via `FunctionCallingConfigModeNone` when the 5-round tool limit is reached and guard against empty `finalText` replies so the assistant no longer returns `"No response received."` after tool execution.
+- **Cognate Matrix modal presentation:** add missing `modal`, `dismissible`, and `primary-action` attributes on `<lustrous-dialog>` in `<eldamo-cognate-matrix-modal>` so **Compare Cognate Matrix** opens visibly in the top layer.
+- **Tengwar Transliterator eSpeak error:** remove the unbundled `english-tengwar-espeak` mode (which threw `ReferenceError: Can't find variable: ESpeakNGGlue`) and validate Glaemscribe's `result[0]` success flag so error strings are never rendered as Tengwar glyphs.
+- **CI dataset carry-forward:** set `GH_REPO` explicitly in `.github/workflows/release.yml` so `carry-forward-dataset` reliably attaches `eldamo-db.zip` and `eldamo-db-fts.zip` to every app release.
+
 ## [0.2.2] - 2026-12-24
 
 _Universal macOS binary (`x86_64` + `arm64`), hardened Developer ID inside-out code signing with secure timestamps and explicit entitlements, refreshed macOS bundle metadata, and local Gatekeeper notarization workflow._
@@ -153,7 +179,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.1.5...v0.2.0
