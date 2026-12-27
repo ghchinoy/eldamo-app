@@ -281,9 +281,9 @@ export class EldamoTransliteratorBar extends LitElement {
           <lustrous-button
             size="xs"
             variant="tonal"
-            @click=${() => this.setPreset("The Lord of the Rings", "english-tengwar-espeak")}
+            @click=${() => this.setPreset("Ennyn Durin Aran Moria", "sindarin-tengwar-beleriand")}
           >
-            English: Lord of the Rings
+            Beleriand: Doors of Durin
           </lustrous-button>
         </lustrous-flex>
 

@@ -18,10 +18,10 @@ export const MODES: ModeInfo[] = [
   { id: "quenya-tengwar-classical", name: "Quenya Classical Mode", language: "q" },
   { id: "sindarin-tengwar-general_use", name: "Sindarin General Use Mode", language: "s" },
   { id: "sindarin-tengwar-beleriand", name: "Sindarin Mode of Beleriand", language: "s" },
+  { id: "telerin-tengwar-glaemscrafu", name: "Telerin Mode", language: "t" },
   { id: "adunaic-tengwar-glaemscrafu", name: "Adûnaic Mode", language: "ad" },
   { id: "westron-tengwar-glaemscrafu", name: "Westron Mode", language: "westron" },
   { id: "blackspeech-tengwar-general_use", name: "Black Speech Mode", language: "bs" },
-  { id: "english-tengwar-espeak", name: "English Mode", language: "en" },
 ];
 
 export const CHARSETS: CharsetInfo[] = [
@@ -57,15 +57,15 @@ export async function ensureGlaemscribe(): Promise<void> {
       // 1. Load core engine
       await loadScript("/glaemscribe/glaemscribe.min.js");
 
-      // 2. Load mode scripts
+      // 2. Load offline rule-based mode scripts (excludes eSpeak WASM TTS modes)
       const modeFiles = [
         "quenya-tengwar-classical.glaem.js",
         "sindarin-tengwar-general_use.glaem.js",
         "sindarin-tengwar-beleriand.glaem.js",
+        "telerin-tengwar-glaemscrafu.glaem.js",
         "adunaic-tengwar-glaemscrafu.glaem.js",
         "westron-tengwar-glaemscrafu.glaem.js",
         "blackspeech-tengwar-general_use.glaem.js",
-        "english-tengwar-espeak.glaem.js",
       ];
       for (const file of modeFiles) {
         await loadScript(`/glaemscribe/modes/${file}`);
@@ -108,17 +108,17 @@ export function mapLanguageToMode(langCode?: string): string {
   if (code === "s" || code === "sindarin" || code === "n" || code === "noldorin" || code === "os" || code === "es") {
     return "sindarin-tengwar-general_use";
   }
+  if (code === "t" || code === "telerin") {
+    return "telerin-tengwar-glaemscrafu";
+  }
   if (code === "ad" || code === "adunaic") {
     return "adunaic-tengwar-glaemscrafu";
   }
-  if (code === "westron" || code === "w") {
+  if (code === "westron" || code === "w" || code === "wes") {
     return "westron-tengwar-glaemscrafu";
   }
   if (code === "bs" || code === "blackspeech") {
     return "blackspeech-tengwar-general_use";
-  }
-  if (code === "en" || code === "english") {
-    return "english-tengwar-espeak";
   }
   return "quenya-tengwar-classical";
 }
@@ -146,8 +146,11 @@ export async function transcribe(
 
   try {
     const result = mode.transcribe(text, charset);
-    if (Array.isArray(result) && result[1]) {
+    if (Array.isArray(result) && result[0] && result[1]) {
       return (result[1] as string).trim();
+    }
+    if (Array.isArray(result) && !result[0]) {
+      console.warn(`Glaemscribe mode '${effectiveMode}' reported failure:`, result[1]);
     }
   } catch (err) {
     console.warn(`Glaemscribe transcription error for '${text}':`, err);

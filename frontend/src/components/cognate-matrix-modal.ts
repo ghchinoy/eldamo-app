@@ -35,11 +35,11 @@ export class EldamoCognateMatrixModal extends LitElement {
 
   static styles = css`
     :host {
-      display: contents;
+      display: block;
     }
 
-    lustrous-dialog {
-      --lustrous-dialog-max-width: 780px;
+    lustrous-dialog::part(card) {
+      width: min(780px, calc(100vw - 32px));
     }
 
     .matrix-shell {
@@ -112,6 +112,13 @@ export class EldamoCognateMatrixModal extends LitElement {
     this.handleClose();
   }
 
+  private handleDialogToggle(e: CustomEvent<{ open: boolean }>) {
+    if (e.target !== e.currentTarget) return;
+    if (!e.detail?.open && this.open) {
+      this.handleClose();
+    }
+  }
+
   private handleSelectRow(pageID: number) {
     this.dispatchEvent(
       new CustomEvent("select-entry", {
@@ -143,9 +150,15 @@ export class EldamoCognateMatrixModal extends LitElement {
 
     return html`
       <lustrous-dialog
-        ?open=${this.open}
+        modal
+        dismissible
+        size="l"
+        .open=${this.open}
         heading=${heading}
+        primary-action="Close"
+        @lustrous-action=${this.handleClose}
         @lustrous-close-request=${this.handleCloseRequest}
+        @lustrous-toggle=${this.handleDialogToggle}
       >
         <div class="matrix-shell">
           ${this.loading
@@ -235,10 +248,6 @@ export class EldamoCognateMatrixModal extends LitElement {
                 </lustrous-text>
               `}
         </div>
-
-        <lustrous-flex slot="footer" justify="end">
-          <lustrous-button variant="outline" size="s" @click=${this.handleClose}>Close</lustrous-button>
-        </lustrous-flex>
       </lustrous-dialog>
     `;
   }
