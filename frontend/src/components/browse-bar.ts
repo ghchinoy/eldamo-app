@@ -11,6 +11,8 @@ const ALPHABET = ["ALL", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")];
 export class EldamoBrowseBar extends LitElement {
   @property({ type: String }) selectedLetter = "ALL";
   @property({ type: String }) selectedLanguage = "";
+  @property({ type: String }) selectedEra = "";
+  @property({ type: String }) selectedReliability = "";
   @property({ type: Number }) currentPage = 1;
   @property({ type: Number }) totalCount = 0;
   @property({ type: Number }) pageSize = 50;
@@ -38,7 +40,11 @@ export class EldamoBrowseBar extends LitElement {
     }
 
     .lang-select {
-      min-width: 220px;
+      min-width: 200px;
+    }
+
+    .filter-select {
+      min-width: 165px;
     }
   `;
 
@@ -50,6 +56,18 @@ export class EldamoBrowseBar extends LitElement {
 
   private handleLanguageChange(e: CustomEvent<{ value: string }>) {
     this.selectedLanguage = e.detail.value;
+    this.currentPage = 1;
+    this.emitBrowseChange();
+  }
+
+  private handleEraChange(e: CustomEvent<{ value: string }>) {
+    this.selectedEra = e.detail.value;
+    this.currentPage = 1;
+    this.emitBrowseChange();
+  }
+
+  private handleReliabilityChange(e: CustomEvent<{ value: string }>) {
+    this.selectedReliability = e.detail.value;
     this.currentPage = 1;
     this.emitBrowseChange();
   }
@@ -75,6 +93,8 @@ export class EldamoBrowseBar extends LitElement {
         detail: {
           letter: this.selectedLetter,
           lang: this.selectedLanguage,
+          era: this.selectedEra,
+          reliability: this.selectedReliability,
           page: this.currentPage,
         },
         bubbles: true,
@@ -88,6 +108,21 @@ export class EldamoBrowseBar extends LitElement {
     const langOptions = [
       { value: "", label: "All Languages" },
       ...this.languages.map((l) => ({ value: l.id, label: `${l.name} (${l.id})` })),
+    ];
+
+    const eraOptions = [
+      { value: "", label: "All Periods" },
+      { value: "late", label: "Late (1950–73)" },
+      { value: "middle", label: "Middle (1930–50)" },
+      { value: "early", label: "Early (1910–30)" },
+      { value: "neo", label: "Neo-Elvish" },
+    ];
+
+    const reliabilityOptions = [
+      { value: "", label: "All Forms" },
+      { value: "attested", label: "Attested Tolkien Only" },
+      { value: "no-neo", label: "Exclude Neo-Elvish (!)" },
+      { value: "neo-reconstructed", label: "Neo / Reconstructed" },
     ];
 
     return html`
@@ -107,15 +142,37 @@ export class EldamoBrowseBar extends LitElement {
         </div>
 
         <lustrous-flex align="center" justify="space-between" gap="l" wrap="wrap">
-          <lustrous-select
-            class="lang-select"
-            size="s"
-            aria-label="Filter browse results by language"
-            placeholder="All Languages"
-            .options=${langOptions}
-            .value=${this.selectedLanguage}
-            @lustrous-change=${this.handleLanguageChange}
-          ></lustrous-select>
+          <lustrous-flex align="center" gap="m" wrap="wrap">
+            <lustrous-select
+              class="lang-select"
+              size="s"
+              aria-label="Filter browse results by language"
+              placeholder="All Languages"
+              .options=${langOptions}
+              .value=${this.selectedLanguage}
+              @lustrous-change=${this.handleLanguageChange}
+            ></lustrous-select>
+
+            <lustrous-select
+              class="filter-select"
+              size="s"
+              aria-label="Filter browse results by conceptual period"
+              placeholder="All Periods"
+              .options=${eraOptions}
+              .value=${this.selectedEra}
+              @lustrous-change=${this.handleEraChange}
+            ></lustrous-select>
+
+            <lustrous-select
+              class="filter-select"
+              size="s"
+              aria-label="Filter browse results by reliability"
+              placeholder="All Forms"
+              .options=${reliabilityOptions}
+              .value=${this.selectedReliability}
+              @lustrous-change=${this.handleReliabilityChange}
+            ></lustrous-select>
+          </lustrous-flex>
 
           <lustrous-flex align="center" gap="m">
             <lustrous-button

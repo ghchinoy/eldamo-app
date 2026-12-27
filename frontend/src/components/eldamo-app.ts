@@ -20,6 +20,7 @@ import {
   loadApiKey,
   hasVectorEmbeddings,
   BrowseResult,
+  CognateMatrix,
   DBInfo,
   FullEntryDetail,
   ProgressEvent,
@@ -41,6 +42,7 @@ import "./chat-bar";
 import "./settings-view";
 import "./result-card";
 import "./about-modal";
+import "./cognate-matrix-modal";
 import "./welcome-modal";
 import "./status-footer";
 import { SearchResult, WordEntry } from "./result-card";
@@ -55,6 +57,8 @@ export class EldamoApp extends LitElement {
   @state() private searchResults: SearchResult[] = [];
   @state() private currentQuery = "star";
   @state() private searchLang = "";
+  @state() private searchEra = "";
+  @state() private searchReliability = "";
   @state() private searchMode: "fts" | "vector" = "fts";
   @state() private minSimilarity = 0.45;
   private lastVectorQuery = "";
@@ -67,6 +71,8 @@ export class EldamoApp extends LitElement {
   @state() private browsePage = 1;
   @state() private browseLetter = "ALL";
   @state() private browseLang = "";
+  @state() private browseEra = "";
+  @state() private browseReliability = "";
 
   // Domain state
   @state() private categoryGroups: CategoryGroup[] = [];
@@ -82,10 +88,13 @@ export class EldamoApp extends LitElement {
   @state() private concordanceEntries: WordEntry[] = [];
 
   // Common & DB state
-  @state() private languages: Array<{ id: string; name: string }> = [];
+  @state() private languages: Array<{ id: string; name: string; era?: string }> = [];
   @state() private selectedDetail: FullEntryDetail | null = null;
   @state() private railOpen = false;
   @state() private detailLoading = false;
+  @state() private cognateMatrixOpen = false;
+  @state() private cognateMatrixLoading = false;
+  @state() private cognateMatrix: CognateMatrix | null = null;
   @state() private notificationsOpen = false;
   @state() private notificationEvents: NotificationEvent[] = [];
   @state() private hasUnreadNotifications = false;
@@ -484,27 +493,51 @@ export class EldamoApp extends LitElement {
   }
 
   private async handleSearchChange(e: CustomEvent) {
-    const { query, lang, mode, minSimilarity } = e.detail;
+    const { query, lang, era = "", reliability = "", mode, minSimilarity } = e.detail;
     this.currentQuery = query;
     this.searchLang = lang;
+    this.searchEra = era;
+    this.searchReliability = reliability;
     this.searchMode = mode;
     if (minSimilarity !== undefined) {
       this.minSimilarity = minSimilarity;
     }
-    this.executeSearch(query, lang, mode);
+    this.executeSearch(query, lang, mode, era, reliability);
   }
 
-  private filterVectorResults(raw: SearchResult[], lang: string): SearchResult[] {
-    const langFiltered = lang ? raw.filter((r) => r.entry.l === lang) : raw;
+  private matchesStratigraphy(entry: WordEntry, era: string, reliability: string): boolean {
+    const langMeta = this.languages.find((l) => l.id === entry.l);
+    const entryEra = (langMeta?.era || "").toLowerCase();
+    const mark = entry.mark || "";
+
+    if (era && era !== "all" && entryEra !== era) {
+      return false;
+    }
+    if (reliability === "attested") {
+      if (entryEra === "neo") return false;
+      if (mark.includes("!") || mark.includes("^") || mark.includes("*") || mark.includes("-")) return false;
+    } else if (reliability === "no-neo") {
+      if (entryEra === "neo" || mark.includes("!")) return false;
+    } else if (reliability === "neo-reconstructed") {
+      if (entryEra !== "neo" && !mark.includes("!") && !mark.includes("*") && !mark.includes("^")) return false;
+    }
+    return true;
+  }
+
+  private filterVectorResults(raw: SearchResult[], lang: string, era = this.searchEra, reliability = this.searchReliability): SearchResult[] {
+    const filtered = raw.filter((r) => {
+      if (lang && r.entry.l !== lang) return false;
+      return this.matchesStratigraphy(r.entry, era, reliability);
+    });
     // True cosine vector scores live in [0, 1]. If an API error caused a backend FTS BM25
     // fallback (scores > 1.0), keep the fallback results rather than dropping them.
-    const isCosineScores = langFiltered.every((r) => r.score >= 0 && r.score <= 1.0001);
+    const isCosineScores = filtered.every((r) => r.score >= 0 && r.score <= 1.0001);
     return isCosineScores
-      ? langFiltered.filter((r) => r.score >= this.minSimilarity)
-      : langFiltered;
+      ? filtered.filter((r) => r.score >= this.minSimilarity)
+      : filtered;
   }
 
-  private async executeSearch(query: string, lang: string, mode: "fts" | "vector") {
+  private async executeSearch(query: string, lang: string, mode: "fts" | "vector", era = this.searchEra, reliability = this.searchReliability) {
     const seq = ++this.searchSeq;
     const trimmed = query.trim();
     if (!trimmed) {
@@ -514,11 +547,12 @@ export class EldamoApp extends LitElement {
     }
 
     const canRunVector = mode === "vector" && this.aiEnabled && this.hasApiKey && hasVectorEmbeddings(this.dbInfo);
+    const hasFilter = Boolean(lang || era || reliability);
 
     if (canRunVector) {
-      const requestedLimit = lang ? 150 : 50;
+      const requestedLimit = hasFilter ? 150 : 50;
       if (this.lastVectorQuery === trimmed && this.lastVectorLimit >= requestedLimit && this.lastVectorRawResults.length > 0) {
-        this.searchResults = this.filterVectorResults(this.lastVectorRawResults, lang);
+        this.searchResults = this.filterVectorResults(this.lastVectorRawResults, lang, era, reliability);
         this.loading = false;
         return;
       }
@@ -528,16 +562,18 @@ export class EldamoApp extends LitElement {
     this.searchResults = [];
     try {
       if (!canRunVector) {
-        const res = await invokeApi<SearchResult[]>("search_fts", {
+        const res = await invokeApi<SearchResult[]>("search_fts_filtered", {
           query: trimmed,
           lang: lang || null,
           speech: null,
+          era: era || null,
+          reliability: reliability || null,
           limit: 30,
         });
         if (seq !== this.searchSeq) return;
         this.searchResults = Array.isArray(res) ? res : [];
       } else {
-        const requestedLimit = lang ? 150 : 50;
+        const requestedLimit = hasFilter ? 150 : 50;
         const rawResults = await invokeApi<SearchResult[]>("search_vector_query", {
           query: trimmed,
           limit: requestedLimit,
@@ -547,7 +583,7 @@ export class EldamoApp extends LitElement {
         this.lastVectorQuery = trimmed;
         this.lastVectorLimit = requestedLimit;
         this.lastVectorRawResults = list;
-        this.searchResults = this.filterVectorResults(list, lang);
+        this.searchResults = this.filterVectorResults(list, lang, era, reliability);
       }
       this.dbMissing = false;
     } catch (e: unknown) {
@@ -565,20 +601,24 @@ export class EldamoApp extends LitElement {
   }
 
   private async handleBrowseChange(e: CustomEvent) {
-    const { letter, lang, page } = e.detail;
+    const { letter, lang, era = "", reliability = "", page } = e.detail;
     this.browseLetter = letter;
     this.browseLang = lang;
+    this.browseEra = era;
+    this.browseReliability = reliability;
     this.browsePage = page;
-    this.executeBrowse(letter, lang, page);
+    this.executeBrowse(letter, lang, page, era, reliability);
   }
 
-  private async executeBrowse(letter: string, lang: string, page: number) {
+  private async executeBrowse(letter: string, lang: string, page: number, era = this.browseEra, reliability = this.browseReliability) {
     const seq = ++this.browseSeq;
     this.loading = true;
     try {
-      const res: BrowseResult = await invokeApi("browse_words", {
+      const res: BrowseResult = await invokeApi("browse_words_filtered", {
         letter: letter === "ALL" ? null : letter,
         lang: lang || null,
+        era: era || null,
+        reliability: reliability || null,
         page,
         page_size: 50,
       });
@@ -624,6 +664,22 @@ export class EldamoApp extends LitElement {
       if (this.viewMode === "chat") {
         this.viewMode = "search";
       }
+    }
+  }
+
+  private async handleOpenCognateMatrix(e: CustomEvent<{ page_id: number }>) {
+    const pageID = e.detail?.page_id;
+    if (!pageID) return;
+    this.cognateMatrixOpen = true;
+    this.cognateMatrixLoading = true;
+    this.cognateMatrix = null;
+    try {
+      const matrix = await invokeApi<CognateMatrix | null>("get_cognate_matrix", { page_id: pageID });
+      this.cognateMatrix = matrix;
+    } catch (err) {
+      console.error("Error fetching cognate matrix:", err);
+    } finally {
+      this.cognateMatrixLoading = false;
     }
   }
 
@@ -705,6 +761,8 @@ export class EldamoApp extends LitElement {
                           <eldamo-search-bar
                             .query=${this.currentQuery}
                             .selectedLanguage=${this.searchLang}
+                            .selectedEra=${this.searchEra}
+                            .selectedReliability=${this.searchReliability}
                             .searchMode=${this.searchMode}
                             .minSimilarity=${this.minSimilarity}
                             .languages=${this.languages}
@@ -721,6 +779,8 @@ export class EldamoApp extends LitElement {
                           <eldamo-browse-bar
                             .selectedLetter=${this.browseLetter}
                             .selectedLanguage=${this.browseLang}
+                            .selectedEra=${this.browseEra}
+                            .selectedReliability=${this.browseReliability}
                             .currentPage=${this.browsePage}
                             .totalCount=${this.browseTotal}
                             .languages=${this.languages}
@@ -939,6 +999,7 @@ export class EldamoApp extends LitElement {
           .loading=${this.detailLoading}
           @select-entry=${this.handleSelectEntry}
           @open-concordance-source=${this.handleOpenConcordanceSource}
+          @open-cognate-matrix=${this.handleOpenCognateMatrix}
           @close-rail=${() => (this.railOpen = false)}
         ></eldamo-right-rail>
 
@@ -958,6 +1019,14 @@ export class EldamoApp extends LitElement {
         @open-welcome=${() => (this.welcomeOpen = true)}
         @modal-closed=${() => (this.aboutOpen = false)}
       ></eldamo-about-modal>
+
+      <eldamo-cognate-matrix-modal
+        .open=${this.cognateMatrixOpen}
+        .loading=${this.cognateMatrixLoading}
+        .matrix=${this.cognateMatrix}
+        @select-entry=${this.handleSelectEntry}
+        @close-cognate-matrix=${() => (this.cognateMatrixOpen = false)}
+      ></eldamo-cognate-matrix-modal>
 
       <eldamo-welcome-modal
         .open=${this.welcomeOpen}

@@ -210,6 +210,7 @@ type ParsedDataset struct {
 	Cognates    []Cognate
 	Elements    []db.WordElementRecord
 	Inflections []db.WordInflectionRecord
+	Relations   []db.WordRelationRecord
 }
 
 var htmlRegex = regexp.MustCompile(`<[^>]+>`)
@@ -448,15 +449,27 @@ func parseXML(xmlPath string) (*ParsedDataset, error) {
 		}
 	}
 
-	elements, inflections, morphErr := db.ParseMorphologyXML(data)
+	elements, inflections, relations, parsedCognates, morphErr := db.ParseLinguisticRelationsXML(data)
 	if morphErr != nil {
-		return nil, fmt.Errorf("parse morphology xml: %w", morphErr)
+		return nil, fmt.Errorf("parse linguistic relations xml: %w", morphErr)
 	}
 	dataset.Elements = elements
 	dataset.Inflections = inflections
+	dataset.Relations = relations
+	if len(parsedCognates) > 0 {
+		dataset.Cognates = make([]Cognate, 0, len(parsedCognates))
+		for _, c := range parsedCognates {
+			dataset.Cognates = append(dataset.Cognates, Cognate{
+				PageID:      c.PageID,
+				CognateV:    c.CognateV,
+				CognateLang: c.CognateLang,
+				RefSource:   c.RefSource,
+			})
+		}
+	}
 
-	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates, %d compound elements, %d inflections.\n",
-		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates), len(dataset.Elements), len(dataset.Inflections))
+	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates, %d compound elements, %d inflections, %d relations.\n",
+		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates), len(dataset.Elements), len(dataset.Inflections), len(dataset.Relations))
 
 	return dataset, nil
 }
@@ -1068,6 +1081,8 @@ func main() {
 	CREATE INDEX IF NOT EXISTS idx_word_elements_lookup ON word_elements(element_v, element_lang);
 	CREATE TABLE IF NOT EXISTS word_inflections (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, form TEXT NOT NULL, surface_v TEXT NOT NULL, ref_source TEXT, gloss TEXT, variant TEXT);
 	CREATE INDEX IF NOT EXISTS idx_word_inflections_page ON word_inflections(page_id);
+	CREATE TABLE IF NOT EXISTS word_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel_type TEXT NOT NULL, target_v TEXT NOT NULL, target_lang TEXT NOT NULL, mark TEXT);
+	CREATE INDEX IF NOT EXISTS idx_word_relations_page ON word_relations(page_id);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 	`
@@ -1177,6 +1192,13 @@ func main() {
 		mustExec(infStmt, inf.PageID, inf.Form, inf.SurfaceV, inf.RefSource, inf.Gloss, inf.Variant)
 	}
 	_ = infStmt.Close()
+
+	// Insert comparative/stratigraphic cross-links
+	relStmt := mustPrepare("INSERT INTO word_relations(page_id, rel_type, target_v, target_lang, mark) VALUES (?, ?, ?, ?, ?)")
+	for _, rel := range parsed.Relations {
+		mustExec(relStmt, rel.PageID, rel.RelType, rel.TargetV, rel.TargetLang, rel.Mark)
+	}
+	_ = relStmt.Close()
 
 	if err := tx.Commit(); err != nil {
 		failBuild("Failed to commit dataset transaction", err)

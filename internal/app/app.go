@@ -454,6 +454,10 @@ func (a *App) GetAttestationsBySource(source string, page *int, pageSize *int) (
 }
 
 func (a *App) SearchFTS(query string, lang *string, speech *string, limit *int) ([]db.SearchResult, error) {
+	return a.SearchFTSFiltered(query, lang, speech, nil, nil, limit)
+}
+
+func (a *App) SearchFTSFiltered(query string, lang *string, speech *string, era *string, reliability *string, limit *int) ([]db.SearchResult, error) {
 	database := a.getDB()
 	if database == nil {
 		return nil, fmt.Errorf("database not loaded")
@@ -462,7 +466,7 @@ func (a *App) SearchFTS(query string, lang *string, speech *string, limit *int) 
 	if limit != nil && *limit > 0 {
 		l = *limit
 	}
-	return database.SearchFTS(query, lang, speech, l)
+	return database.SearchFTSFiltered(query, lang, speech, era, reliability, l)
 }
 
 func (a *App) SearchVector(queryVector []float32, limit *int) ([]db.SearchResult, error) {
@@ -820,6 +824,10 @@ func generateSingleEmbedding(client *http.Client, apiKey string, text string) ([
 }
 
 func (a *App) BrowseWords(letter *string, lang *string, page *int, pageSize *int) (db.BrowseResult, error) {
+	return a.BrowseWordsFiltered(letter, lang, nil, nil, page, pageSize)
+}
+
+func (a *App) BrowseWordsFiltered(letter *string, lang *string, era *string, reliability *string, page *int, pageSize *int) (db.BrowseResult, error) {
 	database := a.getDB()
 	if database == nil {
 		return db.BrowseResult{}, fmt.Errorf("database not loaded")
@@ -832,7 +840,15 @@ func (a *App) BrowseWords(letter *string, lang *string, page *int, pageSize *int
 	if pageSize != nil && *pageSize > 0 {
 		ps = *pageSize
 	}
-	return database.BrowseAlphabetical(letter, lang, p, ps)
+	return database.BrowseAlphabeticalFiltered(letter, lang, era, reliability, p, ps)
+}
+
+func (a *App) GetCognateMatrix(pageID int64) (*db.CognateMatrix, error) {
+	database := a.getDB()
+	if database == nil {
+		return nil, fmt.Errorf("database not loaded")
+	}
+	return database.GetCognateMatrix(pageID)
 }
 
 func (a *App) GetEntry(pageID int64) (*db.FullEntryDetail, error) {
@@ -1126,10 +1142,16 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			a.emitProgress("error", "Failed to parse XML entries", 0.0, false, err.Error())
 			return
 		}
-		elements, inflections, morphErr := db.ParseMorphologyXML(xmlData)
+		elements, inflections, relations, parsedCognates, morphErr := db.ParseLinguisticRelationsXML(xmlData)
 		if morphErr != nil {
-			a.emitProgress("error", "Failed to parse morphology XML entries", 0.0, false, morphErr.Error())
+			a.emitProgress("error", "Failed to parse linguistic relations XML entries", 0.0, false, morphErr.Error())
 			return
+		}
+		if len(parsedCognates) > 0 {
+			cogs = make([]cogItem, 0, len(parsedCognates))
+			for _, c := range parsedCognates {
+				cogs = append(cogs, cogItem{PageID: c.PageID, CognateV: c.CognateV, CognateLang: c.CognateLang, RefSource: c.RefSource})
+			}
 		}
 
 		// Step 3: Building SQLite DB & FTS5
@@ -1162,6 +1184,8 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 		CREATE INDEX IF NOT EXISTS idx_word_elements_lookup ON word_elements(element_v, element_lang);
 		CREATE TABLE IF NOT EXISTS word_inflections (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, form TEXT NOT NULL, surface_v TEXT NOT NULL, ref_source TEXT, gloss TEXT, variant TEXT);
 		CREATE INDEX IF NOT EXISTS idx_word_inflections_page ON word_inflections(page_id);
+		CREATE TABLE IF NOT EXISTS word_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel_type TEXT NOT NULL, target_v TEXT NOT NULL, target_lang TEXT NOT NULL, mark TEXT);
+		CREATE INDEX IF NOT EXISTS idx_word_relations_page ON word_relations(page_id);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 		`
@@ -1295,6 +1319,17 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			defer func() { _ = infStmt.Close() }()
 			for _, inf := range inflections {
 				if _, err := infStmt.Exec(inf.PageID, inf.Form, inf.SurfaceV, inf.RefSource, inf.Gloss, inf.Variant); err != nil {
+					return err
+				}
+			}
+
+			relStmt, err := tx.Prepare("INSERT INTO word_relations(page_id, rel_type, target_v, target_lang, mark) VALUES (?, ?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = relStmt.Close() }()
+			for _, rel := range relations {
+				if _, err := relStmt.Exec(rel.PageID, rel.RelType, rel.TargetV, rel.TargetLang, rel.Mark); err != nil {
 					return err
 				}
 			}

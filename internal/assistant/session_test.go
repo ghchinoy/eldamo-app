@@ -63,6 +63,18 @@ func (f *fakeLexiconStore) GetCompoundsByElement(elementV string, _ *string, _, 
 	return db.BrowseResult{}, nil
 }
 
+func (f *fakeLexiconStore) GetCognateMatrix(pageID int64) (*db.CognateMatrix, error) {
+	e, ok := f.entries[pageID]
+	if !ok {
+		return nil, nil
+	}
+	return &db.CognateMatrix{
+		FocusEntry: e,
+		SharedRoot: e.FromV,
+		Rows:       []db.CognateMatrixRow{{PageID: e.PageID, V: e.V, L: e.L, Gloss: e.Gloss, RelationKind: "focus"}},
+	}, nil
+}
+
 type scriptedProvider struct {
 	steps []func(ctx context.Context, req TurnRequest, onChunk func(StreamChunk)) (*TurnResponse, error)
 	calls int
@@ -93,16 +105,16 @@ func TestSessionToolLoopAndCitationDeduplication(t *testing.T) {
 		return store.SearchFTS(query, nil, nil, limit)
 	})
 
-	if len(reg.Declarations()) != 7 {
-		t.Fatalf("registered tools = %d, want 7", len(reg.Declarations()))
+	if len(reg.Declarations()) != 8 {
+		t.Fatalf("registered tools = %d, want 8", len(reg.Declarations()))
 	}
 
 	provider := &scriptedProvider{
 		steps: []func(context.Context, TurnRequest, func(StreamChunk)) (*TurnResponse, error){
 			// Round 1: model invokes local__search_fts and local__get_entry (overlapping page_id 101)
 			func(_ context.Context, req TurnRequest, _ func(StreamChunk)) (*TurnResponse, error) {
-				if len(req.Tools) != 7 {
-					t.Errorf("round 1 tool count = %d, want 7", len(req.Tools))
+				if len(req.Tools) != 8 {
+					t.Errorf("round 1 tool count = %d, want 8", len(req.Tools))
 				}
 				return &TurnResponse{
 					ToolCalls: []ToolCall{

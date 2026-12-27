@@ -27,6 +27,7 @@ type LexiconStore interface {
 	GetConcordance(root string, page, pageSize int) (db.BrowseResult, error)
 	GetAttestationsBySource(source string, page, pageSize int) (db.BrowseResult, error)
 	GetCompoundsByElement(elementV string, lang *string, page, pageSize int) (db.BrowseResult, error)
+	GetCognateMatrix(pageID int64) (*db.CognateMatrix, error)
 }
 
 // ToolHandler executes a single tool call and returns structured response data plus any cited WordEntries.
@@ -372,6 +373,56 @@ func RegisterLocalLexiconTools(
 			return map[string]any{"supported": false, "lang": lang, "text": text}, nil, nil
 		}
 		return map[string]any{"supported": true, "words": analyses}, nil, nil
+	})
+
+	reg.Register(ToolDeclaration{
+		Name:        "local__compare_cognates",
+		Description: "Build a comparative cross-dialect and cross-period cognate matrix for an Eldamo entry by page_id (comparing Quenya, Sindarin, Telerin, Noldorin, Gnomish, etc.).",
+		ParametersJSONSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"page_id": map[string]any{"type": "integer", "description": "Numeric Eldamo page_id of the focus entry."},
+			},
+			"required": []string{"page_id"},
+		},
+	}, func(_ context.Context, args map[string]any) (map[string]any, []db.WordEntry, error) {
+		pageID := int64Arg(args, "page_id")
+		if pageID <= 0 {
+			return nil, nil, fmt.Errorf("valid positive page_id is required")
+		}
+		matrix, err := store.GetCognateMatrix(pageID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if matrix == nil {
+			return map[string]any{"found": false}, nil, nil
+		}
+		rows := make([]map[string]any, 0, min(len(matrix.Rows), 25))
+		cits := make([]db.WordEntry, 0, min(len(matrix.Rows), 10))
+		for i, r := range matrix.Rows {
+			if i >= 25 {
+				break
+			}
+			rows = append(rows, map[string]any{
+				"page_id":       r.PageID,
+				"v":             r.V,
+				"l":             r.L,
+				"lang_name":     r.LangName,
+				"era":           r.Era,
+				"gloss":         r.Gloss,
+				"mark":          r.Mark,
+				"relation_kind": r.RelationKind,
+			})
+			if i < 10 {
+				cits = append(cits, db.WordEntry{PageID: r.PageID, V: r.V, L: r.L, Gloss: r.Gloss, Speech: r.Speech, Mark: r.Mark})
+			}
+		}
+		return map[string]any{
+			"found":       true,
+			"shared_root": matrix.SharedRoot,
+			"count":       len(matrix.Rows),
+			"rows":        rows,
+		}, cits, nil
 	})
 }
 

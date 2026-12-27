@@ -60,6 +60,12 @@ export class EldamoConceptHint extends LitElement {
       color: var(--lustrous-color-on-surface-variant);
       font-style: italic;
     }
+
+    .hint-link {
+      font-size: 0.75rem;
+      line-height: 1.4;
+      align-self: flex-start;
+    }
   `;
 
   private onLearningModeChanged = (e: Event) => {
@@ -108,10 +114,10 @@ export class EldamoConceptHint extends LitElement {
       ${this.expanded && guide
         ? html`
             <div class="hint-card" role="note" aria-label=${guide.title}>
-              <lustrous-text variant="caption" block>
+              <lustrous-text variant="body-small" block>
                 <strong>What it is:</strong> ${guide.whatItIs}
               </lustrous-text>
-              <lustrous-text variant="caption" block>
+              <lustrous-text variant="body-small" block>
                 <strong>How to use it:</strong> ${guide.howToUse}
               </lustrous-text>
               <lustrous-text class="hint-example" variant="caption" block>
@@ -120,6 +126,7 @@ export class EldamoConceptHint extends LitElement {
               ${guide.guideUrl
                 ? html`
                     <lustrous-link
+                      class="hint-link"
                       href=${guide.guideUrl}
                       variant="primary"
                       underline="hover"

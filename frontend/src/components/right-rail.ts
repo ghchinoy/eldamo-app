@@ -408,6 +408,16 @@ export class EldamoRightRail extends LitElement {
     );
   }
 
+  private handleOpenCognateMatrix(pageID: number) {
+    this.dispatchEvent(
+      new CustomEvent("open-cognate-matrix", {
+        detail: { page_id: pageID },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   private async handleExpandUsedIn() {
     const entry = this.detail?.entry;
     if (!entry) return;
@@ -446,8 +456,12 @@ export class EldamoRightRail extends LitElement {
     const children = this.detail?.children || [];
     const elements = this.detail?.elements || [];
     const inflections = this.detail?.inflections || [];
+    const relations = this.detail?.relations || [];
     const usedInAll = this.extraUsedIn ?? this.detail?.used_in_compounds ?? [];
     const usedInCount = this.detail?.used_in_count || usedInAll.length;
+    const canCompareMatrix = Boolean(
+      entry && (cognates.length > 0 || derivations.length > 0 || entry.from_v || entry.speech === "root" || relations.length > 0)
+    );
 
     return html`
       <lustrous-side-panel
@@ -741,7 +755,7 @@ export class EldamoRightRail extends LitElement {
                     `
                   : ""}
 
-                ${cognates.length > 0
+                ${cognates.length > 0 || canCompareMatrix
                   ? html`
                       <lustrous-flex direction="column" gap="xs">
                         <eldamo-concept-hint
@@ -765,6 +779,50 @@ export class EldamoRightRail extends LitElement {
                                   : html`<strong>${c.cognate_v}</strong>`}
                                 ${c.cognate_lang ? ` (${c.cognate_lang})` : ""}
                               </lustrous-text>
+                            </div>
+                          `
+                        )}
+                        ${canCompareMatrix && entry
+                          ? html`
+                              <lustrous-button
+                                size="xs"
+                                variant="tonal"
+                                icon="domain"
+                                @click=${() => this.handleOpenCognateMatrix(entry.page_id)}
+                              >
+                                Compare Cognate Matrix
+                              </lustrous-button>
+                            `
+                          : ""}
+                      </lustrous-flex>
+                    `
+                  : ""}
+
+                ${relations.length > 0
+                  ? html`
+                      <lustrous-flex direction="column" gap="xs">
+                        <eldamo-concept-hint
+                          topic="relations"
+                          heading=${`Cross-Period & Editorial Links (${relations.length})`}
+                        ></eldamo-concept-hint>
+                        ${relations.slice(0, 10).map(
+                          (rel) => html`
+                            <div class="relation-item">
+                              <lustrous-text variant="body-small">
+                                ${rel.resolved_page_id
+                                  ? html`
+                                      <lustrous-link
+                                        variant="primary"
+                                        underline="always"
+                                        @click=${() => this.handleNavigateRef(rel.resolved_page_id!)}
+                                      >
+                                        ${rel.target_v}
+                                      </lustrous-link>
+                                    `
+                                  : html`<strong>${rel.target_v}</strong>`}
+                                ${rel.target_lang ? ` (${rel.target_lang})` : ""}
+                              </lustrous-text>
+                              <lustrous-badge size="compact">${rel.rel_type}</lustrous-badge>
                             </div>
                           `
                         )}

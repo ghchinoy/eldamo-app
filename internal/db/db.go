@@ -80,6 +80,33 @@ type WordInflection struct {
 	Variant   string `json:"variant,omitempty"`
 }
 
+type WordRelation struct {
+	RelType        string `json:"rel_type"`
+	TargetV        string `json:"target_v"`
+	TargetLang     string `json:"target_lang"`
+	Mark           string `json:"mark,omitempty"`
+	ResolvedPageID *int64 `json:"resolved_page_id,omitempty"`
+	ResolvedGloss  string `json:"resolved_gloss,omitempty"`
+}
+
+type CognateMatrixRow struct {
+	PageID       int64  `json:"page_id"`
+	V            string `json:"v"`
+	L            string `json:"l"`
+	LangName     string `json:"lang_name"`
+	Era          string `json:"era"`
+	Speech       string `json:"speech"`
+	Gloss        string `json:"gloss"`
+	Mark         string `json:"mark,omitempty"`
+	RelationKind string `json:"relation_kind"`
+}
+
+type CognateMatrix struct {
+	FocusEntry WordEntry          `json:"focus_entry"`
+	SharedRoot string             `json:"shared_root,omitempty"`
+	Rows       []CognateMatrixRow `json:"rows"`
+}
+
 type FullEntryDetail struct {
 	Entry           WordEntry        `json:"entry"`
 	Refs            []WordRef        `json:"refs"`
@@ -90,6 +117,7 @@ type FullEntryDetail struct {
 	UsedInCompounds []WordEntry      `json:"used_in_compounds,omitempty"`
 	UsedInCount     int              `json:"used_in_count,omitempty"`
 	Inflections     []WordInflection `json:"inflections,omitempty"`
+	Relations       []WordRelation   `json:"relations,omitempty"`
 }
 
 type LanguageMeta struct {
@@ -262,30 +290,63 @@ func sanitizeFTSQuery(raw string) string {
 }
 
 func (d *Database) SearchFTS(query string, lang *string, speech *string, limit int) ([]SearchResult, error) {
+	return d.SearchFTSFiltered(query, lang, speech, nil, nil, limit)
+}
+
+func appendStratigraphySQL(where *[]string, args *[]any, era *string, reliability *string) {
+	if era != nil {
+		if e := strings.ToLower(strings.TrimSpace(*era)); e != "" && e != "all" {
+			*where = append(*where, "COALESCE(lang_f.era, '') = ?")
+			*args = append(*args, e)
+		}
+	}
+	if reliability != nil {
+		switch strings.ToLower(strings.TrimSpace(*reliability)) {
+		case "attested":
+			*where = append(*where, "COALESCE(lang_f.era, '') != 'neo'")
+			*where = append(*where, "COALESCE(w.mark, '') NOT LIKE '%!%'")
+			*where = append(*where, "COALESCE(w.mark, '') NOT LIKE '%^%'")
+			*where = append(*where, "COALESCE(w.mark, '') NOT LIKE '%*%'")
+			*where = append(*where, "COALESCE(w.mark, '') NOT LIKE '%-%'")
+		case "no-neo":
+			*where = append(*where, "COALESCE(lang_f.era, '') != 'neo'")
+			*where = append(*where, "COALESCE(w.mark, '') NOT LIKE '%!%'")
+		case "neo-reconstructed":
+			*where = append(*where, "(COALESCE(lang_f.era, '') = 'neo' OR COALESCE(w.mark, '') LIKE '%!%' OR COALESCE(w.mark, '') LIKE '%*%' OR COALESCE(w.mark, '') LIKE '%^%')")
+		}
+	}
+}
+
+func (d *Database) SearchFTSFiltered(query string, lang *string, speech *string, era *string, reliability *string, limit int) ([]SearchResult, error) {
 	ftsQuery := sanitizeFTSQuery(query)
 	if ftsQuery == "" {
 		return []SearchResult{}, nil
 	}
 
+	where := []string{"word_fts MATCH ?"}
+	args := []any{ftsQuery}
+
+	if lang != nil && *lang != "" {
+		where = append(where, "w.l = ?")
+		args = append(args, *lang)
+	}
+	if speech != nil && *speech != "" {
+		where = append(where, "w.speech = ?")
+		args = append(args, *speech)
+	}
+	useLangJoin := d.hasTable("languages")
+	langJoin := ""
+	if useLangJoin {
+		langJoin = "LEFT JOIN languages lang_f ON lang_f.id = w.l"
+		appendStratigraphySQL(&where, &args, era, reliability)
+	}
+
 	sqlStr := `SELECT w.page_id, w.v, w.l, COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.cat, ''), COALESCE(w.mark, ''), COALESCE(w.stem, ''), COALESCE(w.from_v, ''), COALESCE(w.tengwar, ''), COALESCE(w.orthography, ''), w.parent_page_id, COALESCE(w.notes_clean, ''), COALESCE(w.notes_raw, ''), f.rank
               FROM word_fts f
               JOIN words w ON f.rowid = w.page_id
-              WHERE word_fts MATCH ? `
-
-	var args []any
-	args = append(args, ftsQuery)
-
-	if lang != nil && *lang != "" {
-		sqlStr += "AND w.l = ? "
-		args = append(args, *lang)
-	}
-
-	if speech != nil && *speech != "" {
-		sqlStr += "AND w.speech = ? "
-		args = append(args, *speech)
-	}
-
-	sqlStr += "ORDER BY rank LIMIT ?"
+              ` + langJoin + `
+              WHERE ` + strings.Join(where, " AND ") + `
+              ORDER BY rank LIMIT ?`
 	args = append(args, limit)
 
 	rows, err := d.db.Query(sqlStr, args...)
@@ -418,6 +479,10 @@ func (d *Database) SearchVector(queryVector []float32, limit int) ([]SearchResul
 }
 
 func (d *Database) BrowseAlphabetical(letter *string, lang *string, page int, pageSize int) (BrowseResult, error) {
+	return d.BrowseAlphabeticalFiltered(letter, lang, nil, nil, page, pageSize)
+}
+
+func (d *Database) BrowseAlphabeticalFiltered(letter *string, lang *string, era *string, reliability *string, page int, pageSize int) (BrowseResult, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -430,13 +495,19 @@ func (d *Database) BrowseAlphabetical(letter *string, lang *string, page int, pa
 	var params []any
 
 	if lang != nil && *lang != "" {
-		whereClauses = append(whereClauses, "l = ?")
+		whereClauses = append(whereClauses, "w.l = ?")
 		params = append(params, *lang)
 	}
 
 	if letter != nil && *letter != "" && *letter != "ALL" {
-		whereClauses = append(whereClauses, "lower(v) LIKE ?")
+		whereClauses = append(whereClauses, "lower(w.v) LIKE ?")
 		params = append(params, strings.ToLower(*letter)+"%")
+	}
+
+	langJoin := ""
+	if d.hasTable("languages") {
+		langJoin = "LEFT JOIN languages lang_f ON lang_f.id = w.l"
+		appendStratigraphySQL(&whereClauses, &params, era, reliability)
 	}
 
 	whereSQL := ""
@@ -444,17 +515,17 @@ func (d *Database) BrowseAlphabetical(letter *string, lang *string, page int, pa
 		whereSQL = "WHERE " + strings.Join(whereClauses, " AND ")
 	}
 
-	countSQL := fmt.Sprintf("SELECT COUNT(*) FROM words %s", whereSQL)
+	countSQL := fmt.Sprintf("SELECT COUNT(*) FROM words w %s %s", langJoin, whereSQL)
 	var totalCount int64
 	err := d.db.QueryRow(countSQL, params...).Scan(&totalCount)
 	if err != nil {
 		return BrowseResult{}, err
 	}
 
-	querySQL := fmt.Sprintf(`SELECT page_id, v, l, COALESCE(speech, ''), COALESCE(gloss, ''), COALESCE(cat, ''), COALESCE(mark, ''), COALESCE(stem, ''), COALESCE(from_v, ''), COALESCE(tengwar, ''), COALESCE(orthography, ''), parent_page_id, COALESCE(notes_clean, ''), COALESCE(notes_raw, '')
-                           FROM words %s ORDER BY lower(v) ASC, page_id ASC LIMIT ? OFFSET ?`, whereSQL)
+	querySQL := fmt.Sprintf(`SELECT w.page_id, w.v, w.l, COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.cat, ''), COALESCE(w.mark, ''), COALESCE(w.stem, ''), COALESCE(w.from_v, ''), COALESCE(w.tengwar, ''), COALESCE(w.orthography, ''), w.parent_page_id, COALESCE(w.notes_clean, ''), COALESCE(w.notes_raw, '')
+                           FROM words w %s %s ORDER BY lower(w.v) ASC, w.page_id ASC LIMIT ? OFFSET ?`, langJoin, whereSQL)
 
-	queryParams := append(params, pageSize, offset)
+	queryParams := append(append([]any{}, params...), pageSize, offset)
 	rows, err := d.db.Query(querySQL, queryParams...)
 	if err != nil {
 		return BrowseResult{}, err
@@ -675,6 +746,30 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 		}
 	}
 
+	var relations []WordRelation
+	if d.hasTable("word_relations") {
+		relRows, relErr := d.db.Query(`
+			SELECT r.rel_type, r.target_v, r.target_lang, COALESCE(r.mark, ''), w.page_id, COALESCE(w.gloss, '')
+			FROM word_relations r
+			LEFT JOIN words w ON w.v = r.target_v AND (r.target_lang = '' OR w.l = r.target_lang)
+			WHERE r.page_id = ?
+			GROUP BY r.id
+			ORDER BY r.rel_type ASC, r.id ASC`, pageID)
+		if relErr == nil {
+			defer func() { _ = relRows.Close() }()
+			for relRows.Next() {
+				var rel WordRelation
+				var resPID sql.NullInt64
+				if scanErr := relRows.Scan(&rel.RelType, &rel.TargetV, &rel.TargetLang, &rel.Mark, &resPID, &rel.ResolvedGloss); scanErr == nil {
+					if resPID.Valid {
+						rel.ResolvedPageID = &resPID.Int64
+					}
+					relations = append(relations, rel)
+				}
+			}
+		}
+	}
+
 	return &FullEntryDetail{
 		Entry:           entry,
 		Refs:            refs,
@@ -685,6 +780,133 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 		UsedInCompounds: usedInCompounds,
 		UsedInCount:     usedInCount,
 		Inflections:     inflections,
+		Relations:       relations,
+	}, nil
+}
+
+// GetCognateMatrix constructs a side-by-side cross-dialect & cross-period comparative
+// matrix for the given entry, combining direct cognates, shared-root siblings, and
+// cross-period relations (combine/deprecated/related).
+func (d *Database) GetCognateMatrix(pageID int64) (*CognateMatrix, error) {
+	detail, err := d.GetFullEntry(pageID)
+	if err != nil || detail == nil {
+		return nil, err
+	}
+
+	sharedRoot := strings.TrimSpace(detail.Entry.FromV)
+	if sharedRoot == "" && len(detail.Derivations) > 0 {
+		sharedRoot = strings.TrimSpace(detail.Derivations[0].SourceV)
+	}
+	if sharedRoot == "" && detail.Entry.Speech == "root" {
+		sharedRoot = strings.TrimSpace(detail.Entry.V)
+	}
+
+	type scoredRow struct {
+		row          CognateMatrixRow
+		displayOrder int
+	}
+	seen := make(map[int64]bool)
+	var rows []scoredRow
+
+	fetchRow := func(pid int64, kind string) {
+		if pid <= 0 || seen[pid] {
+			return
+		}
+		var r CognateMatrixRow
+		var dispOrder int
+		err := d.db.QueryRow(`
+			SELECT w.page_id, w.v, w.l, COALESCE(l.name, w.l), COALESCE(l.era, ''), COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.mark, ''), COALESCE(l.display_order, 999)
+			FROM words w
+			LEFT JOIN languages l ON l.id = w.l
+			WHERE w.page_id = ?`, pid).Scan(
+			&r.PageID, &r.V, &r.L, &r.LangName, &r.Era, &r.Speech, &r.Gloss, &r.Mark, &dispOrder,
+		)
+		if err != nil {
+			return
+		}
+		r.RelationKind = kind
+		seen[pid] = true
+		rows = append(rows, scoredRow{row: r, displayOrder: dispOrder})
+	}
+
+	fetchRow(detail.Entry.PageID, "focus")
+
+	for _, c := range detail.Cognates {
+		if c.ResolvedPageID != nil {
+			fetchRow(*c.ResolvedPageID, "cognate")
+		}
+	}
+
+	for _, rel := range detail.Relations {
+		if rel.ResolvedPageID != nil && (rel.RelType == "combine" || rel.RelType == "deprecated" || rel.RelType == "related") {
+			fetchRow(*rel.ResolvedPageID, rel.RelType)
+		}
+	}
+
+	if sharedRoot != "" {
+		sibRows, sibErr := d.db.Query(`
+			SELECT DISTINCT w.page_id
+			FROM words w
+			LEFT JOIN word_derivations d ON d.page_id = w.page_id
+			LEFT JOIN languages l ON l.id = w.l
+			WHERE w.from_v = ? OR d.source_v = ? OR (w.speech = 'root' AND w.v = ?)
+			ORDER BY COALESCE(l.display_order, 999) ASC, lower(w.v) ASC
+			LIMIT 45`, sharedRoot, sharedRoot, sharedRoot)
+		if sibErr == nil {
+			var sibIDs []int64
+			for sibRows.Next() {
+				var pid int64
+				if scanErr := sibRows.Scan(&pid); scanErr == nil {
+					sibIDs = append(sibIDs, pid)
+				}
+			}
+			_ = sibRows.Close()
+			for _, pid := range sibIDs {
+				fetchRow(pid, "shared-root")
+			}
+		}
+	}
+
+	eraRank := func(era string) int {
+		switch era {
+		case "late":
+			return 0
+		case "middle":
+			return 1
+		case "early":
+			return 2
+		case "neo":
+			return 3
+		default:
+			return 4
+		}
+	}
+	// Stable sort: focus first, then by era (Late -> Middle -> Early -> Neo) and language display_order.
+	for i := 1; i < len(rows); i++ {
+		cur := rows[i]
+		j := i - 1
+		for j >= 1 {
+			prev := rows[j]
+			pe, ce := eraRank(prev.row.Era), eraRank(cur.row.Era)
+			if pe > ce || (pe == ce && prev.displayOrder > cur.displayOrder) || (pe == ce && prev.displayOrder == cur.displayOrder && strings.ToLower(prev.row.V) > strings.ToLower(cur.row.V)) {
+				rows[j+1] = rows[j]
+				j--
+			} else {
+				break
+			}
+		}
+		rows[j+1] = cur
+	}
+
+	out := make([]CognateMatrixRow, len(rows))
+	for i, sr := range rows {
+		out[i] = sr.row
+	}
+
+	return &CognateMatrix{
+		FocusEntry: detail.Entry,
+		SharedRoot: sharedRoot,
+		Rows:       out,
 	}, nil
 }
 

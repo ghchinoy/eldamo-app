@@ -7,11 +7,14 @@ import "@ghchinoy/lustrous-lit/components/lustrous-search-bar";
 import "@ghchinoy/lustrous-lit/components/lustrous-segmented-control";
 import "@ghchinoy/lustrous-lit/components/lustrous-select";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
+import "./concept-hint";
 
 @customElement("eldamo-search-bar")
 export class EldamoSearchBar extends LitElement {
   @property({ type: String }) query = "";
   @property({ type: String }) selectedLanguage = "";
+  @property({ type: String }) selectedEra = "";
+  @property({ type: String }) selectedReliability = "";
   @property({ type: String }) searchMode: "fts" | "vector" = "fts";
   @property({ type: Number }) minSimilarity = 0.45;
   @property({ type: Number }) limit = 30;
@@ -50,7 +53,11 @@ export class EldamoSearchBar extends LitElement {
     }
 
     .lang-select {
-      min-width: 200px;
+      min-width: 190px;
+    }
+
+    .filter-select {
+      min-width: 165px;
     }
 
     .sim-select {
@@ -104,6 +111,18 @@ export class EldamoSearchBar extends LitElement {
     this.emitSearchChange();
   }
 
+  private handleEraChange(e: CustomEvent<{ value: string }>) {
+    this.clearDebounce();
+    this.selectedEra = e.detail.value;
+    this.emitSearchChange();
+  }
+
+  private handleReliabilityChange(e: CustomEvent<{ value: string }>) {
+    this.clearDebounce();
+    this.selectedReliability = e.detail.value;
+    this.emitSearchChange();
+  }
+
   private handleModeChange(e: CustomEvent<{ value: string }>) {
     this.clearDebounce();
     const mode = e.detail.value as "fts" | "vector";
@@ -131,6 +150,8 @@ export class EldamoSearchBar extends LitElement {
         detail: {
           query: this.query,
           lang: this.selectedLanguage,
+          era: this.selectedEra,
+          reliability: this.selectedReliability,
           mode: this.searchMode,
           minSimilarity: this.minSimilarity,
           limit: this.limit,
@@ -145,6 +166,21 @@ export class EldamoSearchBar extends LitElement {
     const langOptions = [
       { value: "", label: "All Languages" },
       ...this.languages.map((l) => ({ value: l.id, label: `${l.name} (${l.id})` })),
+    ];
+
+    const eraOptions = [
+      { value: "", label: "All Periods" },
+      { value: "late", label: "Late (1950–73)" },
+      { value: "middle", label: "Middle (1930–50)" },
+      { value: "early", label: "Early (1910–30)" },
+      { value: "neo", label: "Neo-Elvish" },
+    ];
+
+    const reliabilityOptions = [
+      { value: "", label: "All Forms" },
+      { value: "attested", label: "Attested Tolkien Only" },
+      { value: "no-neo", label: "Exclude Neo-Elvish (!)" },
+      { value: "neo-reconstructed", label: "Neo / Reconstructed" },
     ];
 
     const similarityOptions = [
@@ -183,6 +219,26 @@ export class EldamoSearchBar extends LitElement {
               @lustrous-change=${this.handleLanguageChange}
             ></lustrous-select>
 
+            <lustrous-select
+              class="filter-select"
+              size="s"
+              aria-label="Filter by conceptual period"
+              placeholder="All Periods"
+              .options=${eraOptions}
+              .value=${this.selectedEra}
+              @lustrous-change=${this.handleEraChange}
+            ></lustrous-select>
+
+            <lustrous-select
+              class="filter-select"
+              size="s"
+              aria-label="Filter by attestation reliability"
+              placeholder="All Forms"
+              .options=${reliabilityOptions}
+              .value=${this.selectedReliability}
+              @lustrous-change=${this.handleReliabilityChange}
+            ></lustrous-select>
+
             ${this.aiEnabled && this.searchMode === "vector"
               ? html`
                   <lustrous-select
@@ -209,6 +265,11 @@ export class EldamoSearchBar extends LitElement {
               `
             : html`<lustrous-badge>Offline Keyword Search (FTS5)</lustrous-badge>`}
         </lustrous-flex>
+
+        <eldamo-concept-hint
+          topic="stratigraphy"
+          heading="Conceptual Period & Reliability Filters"
+        ></eldamo-concept-hint>
 
         ${this.aiEnabled && this.searchMode === "vector" && (!this.hasApiKey || !this.hasVectors)
           ? html`

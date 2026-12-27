@@ -166,3 +166,90 @@ func TestGetFullEntryAndReverseCompoundsWithAndWithoutMorphologyTables(t *testin
 		t.Errorf("GetCompoundsByElement = %+v, want Aragorn", rev)
 	}
 }
+
+func TestStratigraphyFiltersAndCognateMatrix(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "strat.db")
+	raw, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	_, err = raw.Exec(`
+		CREATE TABLE languages (id TEXT PRIMARY KEY, name TEXT NOT NULL, era TEXT, display_order INTEGER DEFAULT 0);
+		CREATE TABLE words (
+			page_id INTEGER PRIMARY KEY, v TEXT NOT NULL, l TEXT NOT NULL, speech TEXT, gloss TEXT,
+			cat TEXT, mark TEXT, stem TEXT, from_v TEXT, tengwar TEXT, orthography TEXT,
+			parent_page_id INTEGER, notes_raw TEXT, notes_clean TEXT, search_document TEXT
+		);
+		CREATE TABLE word_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source TEXT NOT NULL, v TEXT, gloss TEXT);
+		CREATE TABLE word_derivations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source_v TEXT NOT NULL, source_lang TEXT, ref_source TEXT);
+		CREATE TABLE word_cognates (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, cognate_v TEXT NOT NULL, cognate_lang TEXT, ref_source TEXT);
+		CREATE TABLE word_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel_type TEXT NOT NULL, target_v TEXT NOT NULL, target_lang TEXT NOT NULL, mark TEXT);
+		CREATE VIRTUAL TABLE word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
+
+		INSERT INTO languages (id, name, era, display_order) VALUES
+			('p', 'Primitive Quendian', 'late', 1),
+			('q', 'Quenya', 'late', 2),
+			('s', 'Sindarin', 'late', 3),
+			('n', 'Noldorin', 'middle', 10),
+			('g', 'Gnomish', 'early', 20),
+			('nq', 'Neo-Quenya', 'neo', 30);
+
+		INSERT INTO words (page_id, v, l, speech, gloss, mark, from_v) VALUES
+			(10, 'EL', 'p', 'root', 'star', '', ''),
+			(11, 'elen', 'q', 'n', 'star', '', 'EL'),
+			(12, 'êl', 's', 'n', 'star', '', 'EL'),
+			(13, 'êl', 'n', 'n', 'star', '', 'EL'),
+			(14, 'gil', 'g', 'n', 'star', '', 'EL'),
+			(15, 'elenya', 'nq', 'adj', 'starry', '!', 'EL');
+
+		INSERT INTO word_fts (rowid, v, gloss, notes_clean)
+		SELECT page_id, v, gloss, COALESCE(notes_clean, '') FROM words;
+
+		INSERT INTO word_cognates (page_id, cognate_v, cognate_lang) VALUES (11, 'êl', 's');
+		INSERT INTO word_relations (page_id, rel_type, target_v, target_lang) VALUES (12, 'combine', 'êl', 'n');
+	`)
+	if err != nil {
+		t.Fatalf("seed db: %v", err)
+	}
+	_ = raw.Close()
+
+	d, err := NewDatabase(dbPath)
+	if err != nil {
+		t.Fatalf("NewDatabase: %v", err)
+	}
+	defer func() { _ = d.Close() }()
+
+	lateEra := "late"
+	attested := "attested"
+	neoOnly := "neo-reconstructed"
+
+	lateRes, err := d.SearchFTSFiltered("star", nil, nil, &lateEra, &attested, 20)
+	if err != nil {
+		t.Fatalf("SearchFTSFiltered(late, attested) failed: %v", err)
+	}
+	if len(lateRes) != 3 {
+		t.Fatalf("late attested count = %d, want 3 (p, q, s); got %+v", len(lateRes), lateRes)
+	}
+
+	neoRes, err := d.BrowseAlphabeticalFiltered(nil, nil, nil, &neoOnly, 1, 20)
+	if err != nil {
+		t.Fatalf("BrowseAlphabeticalFiltered(neo) failed: %v", err)
+	}
+	if neoRes.TotalCount != 1 || neoRes.Entries[0].V != "elenya" {
+		t.Fatalf("neo browse = %+v, want [elenya]", neoRes)
+	}
+
+	matrix, err := d.GetCognateMatrix(11)
+	if err != nil || matrix == nil {
+		t.Fatalf("GetCognateMatrix(11) failed: %v", err)
+	}
+	if matrix.SharedRoot != "EL" {
+		t.Errorf("SharedRoot = %q, want EL", matrix.SharedRoot)
+	}
+	if len(matrix.Rows) != 6 {
+		t.Fatalf("matrix rows = %d, want 6; got %+v", len(matrix.Rows), matrix.Rows)
+	}
+	if matrix.Rows[0].PageID != 11 || matrix.Rows[0].RelationKind != "focus" {
+		t.Errorf("rows[0] = %+v, want focus page 11", matrix.Rows[0])
+	}
+}

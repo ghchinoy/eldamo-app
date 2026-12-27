@@ -5,6 +5,8 @@ export type LinguisticTopicId =
   | "inflections"
   | "derivations"
   | "cognates"
+  | "relations"
+  | "stratigraphy"
   | "attestations";
 
 export interface LinguisticConceptGuide {
@@ -76,9 +78,29 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     whatItIs:
       "Sister words in other Tolkien languages that descend from the exact same ancestral root, like English 'star' and German 'Stern'.",
     howToUse:
-      "Click a cognate to compare how Quenya, Sindarin, Telerin, or Noldorin diverged in sound and meaning from a shared origin.",
+      "Click a cognate to compare how Quenya, Sindarin, Telerin, or Noldorin diverged in sound and meaning, or open the Cognate Matrix to compare all dialects side by side.",
     example: 'Quenya elen ("star") is cognate with Sindarin êl ("star").',
     guideUrl: `${DOCS_BASE}/advanced/etymology-concordance/`,
+  },
+  relations: {
+    id: "relations",
+    title: "Cross-Period & Editorial Links",
+    whatItIs:
+      "Links between an entry and earlier conceptual-period drafts (Gnomish, Early Qenya, Noldorin), superseded forms, or closely related entries.",
+    howToUse:
+      "Use 'combine' and 'deprecated' links to see how Tolkien revised a word between the 1910s, 1930s, and 1950s–70s.",
+    example: 'Middle-period Noldorin caras ("city") combines into Late-period Sindarin caras.',
+    guideUrl: `${DOCS_BASE}/advanced/etymology-concordance/`,
+  },
+  stratigraphy: {
+    id: "stratigraphy",
+    title: "Conceptual Periods & Reliability Marks",
+    whatItIs:
+      "Tolkien evolved his languages across three major periods — Early (1910–30: Qenya/Gnomish), Middle (1930–50: Etymologies/Noldorin), and Late (1950–73: LotR Quenya/Sindarin) — while Eldamo also tracks Neo-Elvish (!) and reconstructed (*) forms.",
+    howToUse:
+      "Filter to 'Late' + 'Attested Tolkien Only' for canonical LotR-era scholarship, or include Neo-Elvish when writing modern Elvish prose.",
+    example: "Filtering 'Attested Tolkien Only' hides fan-coined Neo-Elvish (!) and deleted (-) entries.",
+    guideUrl: `${DOCS_BASE}/getting-started/reading-entries/`,
   },
   attestations: {
     id: "attestations",

@@ -65,6 +65,33 @@ export interface WordInflection {
   variant?: string;
 }
 
+export interface WordRelation {
+  rel_type: "deprecated" | "combine" | "related" | "see" | string;
+  target_v: string;
+  target_lang: string;
+  mark?: string;
+  resolved_page_id?: number;
+  resolved_gloss?: string;
+}
+
+export interface CognateMatrixRow {
+  page_id: number;
+  v: string;
+  l: string;
+  lang_name: string;
+  era: string;
+  speech: string;
+  gloss: string;
+  mark?: string;
+  relation_kind: string;
+}
+
+export interface CognateMatrix {
+  focus_entry: WordEntry;
+  shared_root?: string;
+  rows: CognateMatrixRow[];
+}
+
 export interface FullEntryDetail {
   entry: WordEntry;
   refs: Array<{ source: string; v: string; gloss: string }>;
@@ -75,6 +102,7 @@ export interface FullEntryDetail {
   used_in_compounds?: WordEntry[];
   used_in_count?: number;
   inflections?: WordInflection[];
+  relations?: WordRelation[];
 }
 
 export interface Category {
@@ -237,6 +265,16 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     if (cmd === "search_fts") {
       return (await app.SearchFTS(args?.query, args?.lang ?? null, args?.speech ?? null, args?.limit ?? null)) as T;
     }
+    if (cmd === "search_fts_filtered") {
+      return (await app.SearchFTSFiltered(
+        args?.query,
+        args?.lang ?? null,
+        args?.speech ?? null,
+        args?.era ?? null,
+        args?.reliability ?? null,
+        args?.limit ?? null
+      )) as T;
+    }
     if (cmd === "search_vector_query") {
       return (await app.SearchVectorQuery(args?.query, args?.limit ?? null)) as T;
     }
@@ -245,6 +283,20 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     }
     if (cmd === "browse_words") {
       return (await app.BrowseWords(args?.letter ?? null, args?.lang ?? null, args?.page ?? null, args?.page_size ?? args?.pageSize ?? null)) as T;
+    }
+    if (cmd === "browse_words_filtered") {
+      return (await app.BrowseWordsFiltered(
+        args?.letter ?? null,
+        args?.lang ?? null,
+        args?.era ?? null,
+        args?.reliability ?? null,
+        args?.page ?? null,
+        args?.page_size ?? args?.pageSize ?? null
+      )) as T;
+    }
+    if (cmd === "get_cognate_matrix") {
+      const pid = Number(args?.page_id ?? args?.pageId);
+      return (await app.GetCognateMatrix(pid)) as T;
     }
     if (cmd === "get_entry") {
       const pid = Number(args?.page_id ?? args?.pageId);
