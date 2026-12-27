@@ -30,6 +30,9 @@ __pycache__/
 .beads-credential-key
 .beads/proxieddb/
 
+# Local planning & spike memos (untracked)
+plans/
+
 # OS & Editor files
 .DS_Store
 .idea/

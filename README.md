@@ -132,7 +132,6 @@ See [Developer Guide §5](docs/DEVELOPER_GUIDE.md#5-release--packaging-process) 
 | [User Guide](docs/USER_GUIDE.md) | Complete walkthrough of offline search, source concordance, Right Rail etymologies, Tengwar tools, Lexicon Assistant, and local diagnostics. |
 | [Developer Guide](docs/DEVELOPER_GUIDE.md) | Architecture, Makefile targets, `internal/logging` instrumentation, incremental database sync, and release automation. |
 | [Component Reference](docs/COMPONENTS.md) | Lustrous Lit Web Component hierarchy, properties, custom events, and keyboard shortcuts. |
-| [AI SDK & MCP Spike](docs/SPIKE_AI_SDK_MCP.md) | Architecture memo evaluating `google.golang.org/genai` + official MCP Go SDK (`candir`) vs Genkit Go for `v0.3.0`. |
 
 ---
 
