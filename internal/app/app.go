@@ -851,6 +851,22 @@ func (a *App) GetCognateMatrix(pageID int64) (*db.CognateMatrix, error) {
 	return database.GetCognateMatrix(pageID)
 }
 
+func (a *App) GetEntryCitations(pageID int64) (*db.CitationBundle, error) {
+	database := a.getDB()
+	if database == nil {
+		return nil, fmt.Errorf("database not loaded")
+	}
+	return database.GetEntryCitations(pageID)
+}
+
+func (a *App) GetSourceDefinitions() ([]db.SourceDefinition, error) {
+	database := a.getDB()
+	if database == nil {
+		return nil, fmt.Errorf("database not loaded")
+	}
+	return database.GetSourceDefinitions()
+}
+
 func (a *App) GetEntry(pageID int64) (*db.FullEntryDetail, error) {
 	database := a.getDB()
 	if database == nil {
@@ -1147,6 +1163,11 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			a.emitProgress("error", "Failed to parse linguistic relations XML entries", 0.0, false, morphErr.Error())
 			return
 		}
+		sources, srcErr := db.ParseSourcesXML(xmlData)
+		if srcErr != nil {
+			a.emitProgress("error", "Failed to parse bibliographic source definitions", 0.0, false, srcErr.Error())
+			return
+		}
 		if len(parsedCognates) > 0 {
 			cogs = make([]cogItem, 0, len(parsedCognates))
 			for _, c := range parsedCognates {
@@ -1186,6 +1207,7 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 		CREATE INDEX IF NOT EXISTS idx_word_inflections_page ON word_inflections(page_id);
 		CREATE TABLE IF NOT EXISTS word_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel_type TEXT NOT NULL, target_v TEXT NOT NULL, target_lang TEXT NOT NULL, mark TEXT);
 		CREATE INDEX IF NOT EXISTS idx_word_relations_page ON word_relations(page_id);
+		CREATE TABLE IF NOT EXISTS sources (prefix TEXT PRIMARY KEY, name TEXT NOT NULL, source_type TEXT, cite TEXT, notes_clean TEXT);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 		CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 		`
@@ -1330,6 +1352,17 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 			defer func() { _ = relStmt.Close() }()
 			for _, rel := range relations {
 				if _, err := relStmt.Exec(rel.PageID, rel.RelType, rel.TargetV, rel.TargetLang, rel.Mark); err != nil {
+					return err
+				}
+			}
+
+			srcStmt, err := tx.Prepare("INSERT OR REPLACE INTO sources(prefix, name, source_type, cite, notes_clean) VALUES (?, ?, ?, ?, ?)")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = srcStmt.Close() }()
+			for _, src := range sources {
+				if _, err := srcStmt.Exec(src.Prefix, src.Name, src.SourceType, src.Cite, src.NotesClean); err != nil {
 					return err
 				}
 			}

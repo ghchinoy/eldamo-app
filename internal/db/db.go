@@ -108,16 +108,29 @@ type CognateMatrix struct {
 }
 
 type FullEntryDetail struct {
-	Entry           WordEntry        `json:"entry"`
-	Refs            []WordRef        `json:"refs"`
-	Derivations     []WordDerivation `json:"derivations"`
-	Cognates        []WordCognate    `json:"cognates"`
-	Children        []WordEntry      `json:"children"`
-	Elements        []WordElement    `json:"elements,omitempty"`
-	UsedInCompounds []WordEntry      `json:"used_in_compounds,omitempty"`
-	UsedInCount     int              `json:"used_in_count,omitempty"`
-	Inflections     []WordInflection `json:"inflections,omitempty"`
-	Relations       []WordRelation   `json:"relations,omitempty"`
+	Entry           WordEntry                   `json:"entry"`
+	Refs            []WordRef                   `json:"refs"`
+	Derivations     []WordDerivation            `json:"derivations"`
+	Cognates        []WordCognate               `json:"cognates"`
+	Children        []WordEntry                 `json:"children"`
+	Elements        []WordElement               `json:"elements,omitempty"`
+	UsedInCompounds []WordEntry                 `json:"used_in_compounds,omitempty"`
+	UsedInCount     int                         `json:"used_in_count,omitempty"`
+	Inflections     []WordInflection            `json:"inflections,omitempty"`
+	Relations       []WordRelation              `json:"relations,omitempty"`
+	SourceDefs      map[string]SourceDefinition `json:"source_defs,omitempty"`
+	EldamoURL       string                      `json:"eldamo_url,omitempty"`
+}
+
+// CitationBundle holds ready-to-copy scholarly citations for an Eldamo lexicon entry.
+type CitationBundle struct {
+	PageID          int64  `json:"page_id"`
+	EldamoURL       string `json:"eldamo_url"`
+	CiteTolkienURL  string `json:"cite_tolkien_url,omitempty"`
+	DatasetVersion  string `json:"dataset_version"`
+	Markdown        string `json:"markdown"`
+	Plain           string `json:"plain"`
+	BibTeX          string `json:"bibtex"`
 }
 
 type LanguageMeta struct {
@@ -770,6 +783,26 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 		}
 	}
 
+	var sourceDefs map[string]SourceDefinition
+	if len(refs) > 0 && d.hasTable("sources") {
+		prefixes := make(map[string]struct{})
+		for _, r := range refs {
+			if p := extractSourcePrefix(r.Source); p != "" {
+				prefixes[p] = struct{}{}
+			}
+		}
+		if len(prefixes) > 0 {
+			sourceDefs = make(map[string]SourceDefinition, len(prefixes))
+			for p := range prefixes {
+				if sd, sdErr := d.GetSourceDefinition(p); sdErr == nil && sd != nil {
+					sourceDefs[p] = *sd
+				}
+			}
+		}
+	}
+
+	eldamoURL := fmt.Sprintf("https://eldamo.org/content/words/word-%d.html", entry.PageID)
+
 	return &FullEntryDetail{
 		Entry:           entry,
 		Refs:            refs,
@@ -781,6 +814,157 @@ func (d *Database) GetFullEntry(pageID int64) (*FullEntryDetail, error) {
 		UsedInCount:     usedInCount,
 		Inflections:     inflections,
 		Relations:       relations,
+		SourceDefs:      sourceDefs,
+		EldamoURL:       eldamoURL,
+	}, nil
+}
+
+func extractSourcePrefix(source string) string {
+	trimmed := strings.TrimSpace(source)
+	if trimmed == "" {
+		return ""
+	}
+	if idx := strings.IndexAny(trimmed, "/ "); idx > 0 {
+		return strings.TrimSpace(trimmed[:idx])
+	}
+	return trimmed
+}
+
+// GetSourceDefinition returns bibliographic metadata for a single Eldamo source prefix (e.g. "PE17", "LotR").
+func (d *Database) GetSourceDefinition(prefix string) (*SourceDefinition, error) {
+	p := strings.TrimSpace(prefix)
+	if p == "" || !d.hasTable("sources") {
+		return nil, nil
+	}
+	var sd SourceDefinition
+	err := d.db.QueryRow(`
+		SELECT prefix, name, COALESCE(source_type, ''), COALESCE(cite, ''), COALESCE(notes_clean, '')
+		FROM sources WHERE prefix = ? LIMIT 1`, p).Scan(
+		&sd.Prefix, &sd.Name, &sd.SourceType, &sd.Cite, &sd.NotesClean,
+	)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	sd.EldamoURL = "https://eldamo.org/content/references/ref-" + sd.Prefix + ".html"
+	return &sd, nil
+}
+
+// GetSourceDefinitions returns all ingested bibliographic <source> definitions sorted by prefix.
+func (d *Database) GetSourceDefinitions() ([]SourceDefinition, error) {
+	if !d.hasTable("sources") {
+		return []SourceDefinition{}, nil
+	}
+	rows, err := d.db.Query(`
+		SELECT prefix, name, COALESCE(source_type, ''), COALESCE(cite, ''), COALESCE(notes_clean, '')
+		FROM sources ORDER BY lower(prefix) ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []SourceDefinition
+	for rows.Next() {
+		var sd SourceDefinition
+		if err := rows.Scan(&sd.Prefix, &sd.Name, &sd.SourceType, &sd.Cite, &sd.NotesClean); err == nil {
+			sd.EldamoURL = "https://eldamo.org/content/references/ref-" + sd.Prefix + ".html"
+			out = append(out, sd)
+		}
+	}
+	return out, nil
+}
+
+func bibtexEscape(s string) string {
+	r := strings.NewReplacer("{", "\\{", "}", "\\}", "\"", "''")
+	return r.Replace(strings.TrimSpace(s))
+}
+
+// GetEntryCitations builds copyable Markdown, Plain Text, and BibTeX scholarly citations
+// with canonical eldamo.org permalinks and optional Cite Tolkien links.
+func (d *Database) GetEntryCitations(pageID int64) (*CitationBundle, error) {
+	detail, err := d.GetFullEntry(pageID)
+	if err != nil || detail == nil {
+		return nil, err
+	}
+
+	info := d.GetInfo()
+	dsVersion := strings.TrimSpace(info.DatasetVersion)
+	if dsVersion == "" {
+		dsVersion = "0.8.14"
+	}
+
+	e := detail.Entry
+	eldamoURL := detail.EldamoURL
+	if eldamoURL == "" {
+		eldamoURL = fmt.Sprintf("https://eldamo.org/content/words/word-%d.html", e.PageID)
+	}
+
+	// Collect up to 5 distinct manuscript/book attestations.
+	seenRef := make(map[string]bool)
+	var refList []string
+	hasPrimaryWork := false
+	for _, r := range detail.Refs {
+		s := strings.TrimSpace(r.Source)
+		if s == "" || seenRef[s] {
+			continue
+		}
+		seenRef[s] = true
+		if len(refList) < 5 {
+			refList = append(refList, s)
+		}
+		prefix := extractSourcePrefix(s)
+		if sd, ok := detail.SourceDefs[prefix]; ok && sd.SourceType == "work" {
+			hasPrimaryWork = true
+		} else if prefix == "LotR" || prefix == "S" || prefix == "UT" || prefix == "Let" || prefix == "WJ" || prefix == "PM" || prefix == "MR" || prefix == "LR" || prefix == "Ety" || strings.HasPrefix(prefix, "PE") || strings.HasPrefix(prefix, "VT") {
+			hasPrimaryWork = true
+		}
+	}
+
+	glossTrim := strings.TrimSpace(e.Gloss)
+	label := fmt.Sprintf("%s (%s)", e.V, e.L)
+	if glossTrim != "" {
+		label = fmt.Sprintf("%s (%s, “%s”)", e.V, e.L, glossTrim)
+	}
+
+	citingClause := ""
+	bibtexRefs := ""
+	if len(refList) > 0 {
+		joined := strings.Join(refList, ", ")
+		citingClause = fmt.Sprintf(" (citing %s)", joined)
+		bibtexRefs = "; Attestations: " + bibtexEscape(joined)
+	}
+
+	markdown := fmt.Sprintf("Strack, Paul. *Eldamo — An Elvish Lexicon* (v%s), [%s](%s)%s. Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).",
+		dsVersion, label, eldamoURL, citingClause)
+	plain := fmt.Sprintf("Strack, Paul. \"%s\" (%s%s). Eldamo: An Elvish Lexicon, v%s, %s%s. Licensed under CC BY 4.0.",
+		e.V, e.L, func() string {
+			if glossTrim != "" {
+				return ", \"" + glossTrim + "\""
+			}
+			return ""
+		}(), dsVersion, eldamoURL, citingClause)
+
+	bibTitle := fmt.Sprintf("{%s} (%s)", bibtexEscape(e.V), bibtexEscape(e.L))
+	if glossTrim != "" {
+		bibTitle += fmt.Sprintf(": {%s}", bibtexEscape(glossTrim))
+	}
+	bibtex := fmt.Sprintf("@misc{eldamo_%d,\n  author       = {Strack, Paul},\n  title        = {%s},\n  howpublished = {Eldamo: An Elvish Lexicon (v%s)},\n  url          = {%s},\n  note         = {Licensed under CC BY 4.0%s}\n}",
+		e.PageID, bibTitle, bibtexEscape(dsVersion), eldamoURL, bibtexRefs)
+
+	citeTolkienURL := ""
+	if hasPrimaryWork {
+		citeTolkienURL = "https://cite.digitaltolkien.com/"
+	}
+
+	return &CitationBundle{
+		PageID:         e.PageID,
+		EldamoURL:      eldamoURL,
+		CiteTolkienURL: citeTolkienURL,
+		DatasetVersion: dsVersion,
+		Markdown:       markdown,
+		Plain:          plain,
+		BibTeX:         bibtex,
 	}, nil
 }
 

@@ -211,6 +211,7 @@ type ParsedDataset struct {
 	Elements    []db.WordElementRecord
 	Inflections []db.WordInflectionRecord
 	Relations   []db.WordRelationRecord
+	Sources     []db.SourceDefinition
 }
 
 var htmlRegex = regexp.MustCompile(`<[^>]+>`)
@@ -468,8 +469,14 @@ func parseXML(xmlPath string) (*ParsedDataset, error) {
 		}
 	}
 
-	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates, %d compound elements, %d inflections, %d relations.\n",
-		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates), len(dataset.Elements), len(dataset.Inflections), len(dataset.Relations))
+	sources, srcErr := db.ParseSourcesXML(data)
+	if srcErr != nil {
+		return nil, fmt.Errorf("parse sources xml: %w", srcErr)
+	}
+	dataset.Sources = sources
+
+	fmt.Printf("Extracted %d words, %d attestations, %d derivations, %d cognates, %d compound elements, %d inflections, %d relations, %d sources.\n",
+		len(dataset.Words), len(dataset.Refs), len(dataset.Derivations), len(dataset.Cognates), len(dataset.Elements), len(dataset.Inflections), len(dataset.Relations), len(dataset.Sources))
 
 	return dataset, nil
 }
@@ -1083,6 +1090,7 @@ func main() {
 	CREATE INDEX IF NOT EXISTS idx_word_inflections_page ON word_inflections(page_id);
 	CREATE TABLE IF NOT EXISTS word_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel_type TEXT NOT NULL, target_v TEXT NOT NULL, target_lang TEXT NOT NULL, mark TEXT);
 	CREATE INDEX IF NOT EXISTS idx_word_relations_page ON word_relations(page_id);
+	CREATE TABLE IF NOT EXISTS sources (prefix TEXT PRIMARY KEY, name TEXT NOT NULL, source_type TEXT, cite TEXT, notes_clean TEXT);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts5(v, gloss, notes_clean, content='words', content_rowid=page_id);
 	CREATE VIRTUAL TABLE IF NOT EXISTS word_vectors USING vec0(page_id INTEGER PRIMARY KEY, embedding float[768]);
 	`
@@ -1199,6 +1207,13 @@ func main() {
 		mustExec(relStmt, rel.PageID, rel.RelType, rel.TargetV, rel.TargetLang, rel.Mark)
 	}
 	_ = relStmt.Close()
+
+	// Insert bibliographic <source> definitions
+	srcStmt := mustPrepare("INSERT OR REPLACE INTO sources(prefix, name, source_type, cite, notes_clean) VALUES (?, ?, ?, ?, ?)")
+	for _, src := range parsed.Sources {
+		mustExec(srcStmt, src.Prefix, src.Name, src.SourceType, src.Cite, src.NotesClean)
+	}
+	_ = srcStmt.Close()
 
 	if err := tx.Commit(); err != nil {
 		failBuild("Failed to commit dataset transaction", err)

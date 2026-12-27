@@ -92,6 +92,25 @@ export interface CognateMatrix {
   rows: CognateMatrixRow[];
 }
 
+export interface SourceDefinition {
+  prefix: string;
+  name: string;
+  source_type?: string;
+  cite?: string;
+  notes_clean?: string;
+  eldamo_url?: string;
+}
+
+export interface CitationBundle {
+  page_id: number;
+  eldamo_url: string;
+  cite_tolkien_url?: string;
+  dataset_version: string;
+  markdown: string;
+  plain: string;
+  bibtex: string;
+}
+
 export interface FullEntryDetail {
   entry: WordEntry;
   refs: Array<{ source: string; v: string; gloss: string }>;
@@ -103,6 +122,8 @@ export interface FullEntryDetail {
   used_in_count?: number;
   inflections?: WordInflection[];
   relations?: WordRelation[];
+  source_defs?: Record<string, SourceDefinition>;
+  eldamo_url?: string;
 }
 
 export interface Category {
@@ -297,6 +318,13 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     if (cmd === "get_cognate_matrix") {
       const pid = Number(args?.page_id ?? args?.pageId);
       return (await app.GetCognateMatrix(pid)) as T;
+    }
+    if (cmd === "get_entry_citations") {
+      const pid = Number(args?.page_id ?? args?.pageId);
+      return (await app.GetEntryCitations(pid)) as T;
+    }
+    if (cmd === "get_source_definitions") {
+      return (await app.GetSourceDefinitions()) as T;
     }
     if (cmd === "get_entry") {
       const pid = Number(args?.page_id ?? args?.pageId);

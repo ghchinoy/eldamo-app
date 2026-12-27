@@ -9,7 +9,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-side-panel";
 import "@ghchinoy/lustrous-lit/components/lustrous-spinner";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-tooltip";
-import { BrowseResult, FullEntryDetail, invokeApi, ProsodyWordAnalysis } from "../api";
+import { BrowseResult, CitationBundle, FullEntryDetail, invokeApi, openExternalUrl, ProsodyWordAnalysis } from "../api";
 import { transcribe, mapLanguageToMode } from "../services/glaemscribe";
 import { describeLanguage, describeMark, describeSpeech } from "../services/lexicon-glossary";
 import { tengwarStyles } from "../styles/tengwar-styles";
@@ -85,6 +85,7 @@ export class EldamoRightRail extends LitElement {
   @state() private showAllUsedIn = false;
   @state() private extraUsedIn: WordEntry[] | null = null;
   @state() private loadingUsedIn = false;
+  @state() private copiedCitation: "" | "markdown" | "plain" | "bibtex" = "";
   private currentRequestId = 0;
 
   static styles = [
@@ -298,6 +299,29 @@ export class EldamoRightRail extends LitElement {
         color: var(--lustrous-color-on-surface-variant);
       }
 
+      .cite-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--lustrous-space-s);
+        padding-block: var(--lustrous-space-s);
+        padding-inline: var(--lustrous-space-m);
+        border-radius: var(--lustrous-radius-s);
+        background-color: var(--lustrous-color-surface-container-low);
+        border: 1px solid var(--lustrous-color-outline-variant);
+      }
+
+      .cite-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--lustrous-space-m);
+        font-size: 0.78rem;
+      }
+
+      .source-meta-line {
+        font-size: 0.75rem;
+        color: var(--lustrous-color-on-surface-variant);
+      }
+
       .attestation-group {
         display: flex;
         flex-direction: column;
@@ -344,6 +368,7 @@ export class EldamoRightRail extends LitElement {
       this.showAllUsedIn = false;
       this.extraUsedIn = null;
       this.loadingUsedIn = false;
+      this.copiedCitation = "";
       this.prosodyWords = [];
       const mode = mapLanguageToMode(this.detail.entry.l);
       const reqId = ++this.currentRequestId;
@@ -416,6 +441,35 @@ export class EldamoRightRail extends LitElement {
         composed: true,
       })
     );
+  }
+
+  private async handleCopyCitation(format: "markdown" | "plain" | "bibtex") {
+    const entry = this.detail?.entry;
+    if (!entry) return;
+    let text = "";
+    try {
+      const bundle = await invokeApi<CitationBundle | null>("get_entry_citations", { page_id: entry.page_id });
+      if (bundle) {
+        text = format === "markdown" ? bundle.markdown : format === "plain" ? bundle.plain : bundle.bibtex;
+      }
+    } catch (e) {
+      console.warn("Failed to fetch citation bundle:", e);
+    }
+    if (!text) {
+      const url = this.detail?.eldamo_url || `https://eldamo.org/content/words/word-${entry.page_id}.html`;
+      text = `Strack, Paul. Eldamo, "${entry.v}" (${entry.l}), ${url} (CC BY 4.0).`;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copiedCitation = format;
+      window.setTimeout(() => {
+        if (this.copiedCitation === format) {
+          this.copiedCitation = "";
+        }
+      }, 2000);
+    } catch (e) {
+      console.warn("Clipboard write failed:", e);
+    }
   }
 
   private async handleExpandUsedIn() {
@@ -867,34 +921,45 @@ export class EldamoRightRail extends LitElement {
                             heading=${`Source Attestations (${refs.length} across ${groups.length} ${groups.length === 1 ? "work" : "works"})`}
                           ></eldamo-concept-hint>
                           ${visibleGroups.map(
-                            (group) => html`
-                              <div class="attestation-group">
-                                <lustrous-flex align="center" justify="space-between" gap="xs">
-                                  <lustrous-button
-                                    size="xs"
-                                    variant="tonal"
-                                    shape="pill"
-                                    icon="menuBook"
-                                    @click=${() => this.handleOpenConcordanceSource(group.work)}
-                                  >
-                                    ${group.work}
-                                  </lustrous-button>
-                                  <lustrous-text variant="caption" muted>
-                                    ${group.items.length} ${group.items.length === 1 ? "ref" : "refs"}
-                                  </lustrous-text>
-                                </lustrous-flex>
-                                ${group.items.map(
-                                  (r) => html`
-                                    <div class="attestation-row">
-                                      <lustrous-text variant="body-small">
-                                        <span class="source-cite">[${r.source}]</span>
-                                        <strong>${r.v}</strong>${r.gloss ? ` — ${r.gloss}` : ""}
-                                      </lustrous-text>
-                                    </div>
-                                  `
-                                )}
-                              </div>
-                            `
+                            (group) => {
+                              const sourceDef = this.detail?.source_defs?.[group.work];
+                              const sourceTip = sourceDef
+                                ? `${sourceDef.name}${sourceDef.cite ? ` — ${sourceDef.cite}` : ""}`
+                                : `Browse all Eldamo entries attested in ${group.work}`;
+                              return html`
+                                <div class="attestation-group">
+                                  <lustrous-flex align="center" justify="space-between" gap="xs">
+                                    <lustrous-tooltip content=${sourceTip} delay="150">
+                                      <lustrous-button
+                                        size="xs"
+                                        variant="tonal"
+                                        shape="pill"
+                                        icon="menuBook"
+                                        @click=${() => this.handleOpenConcordanceSource(group.work)}
+                                      >
+                                        ${group.work}
+                                      </lustrous-button>
+                                    </lustrous-tooltip>
+                                    <lustrous-text variant="caption" muted>
+                                      ${group.items.length} ${group.items.length === 1 ? "ref" : "refs"}
+                                    </lustrous-text>
+                                  </lustrous-flex>
+                                  ${sourceDef
+                                    ? html`<div class="source-meta-line">${sourceDef.name}</div>`
+                                    : ""}
+                                  ${group.items.map(
+                                    (r) => html`
+                                      <div class="attestation-row">
+                                        <lustrous-text variant="body-small">
+                                          <span class="source-cite">[${r.source}]</span>
+                                          <strong>${r.v}</strong>${r.gloss ? ` — ${r.gloss}` : ""}
+                                        </lustrous-text>
+                                      </div>
+                                    `
+                                  )}
+                                </div>
+                              `;
+                            }
                           )}
                           ${hiddenGroupCount > 0
                             ? html`
@@ -921,6 +986,71 @@ export class EldamoRightRail extends LitElement {
                       `;
                     })()
                   : ""}
+
+                <lustrous-flex direction="column" gap="xs">
+                  <eldamo-concept-hint
+                    topic="citations"
+                    heading="Cite &amp; Reference"
+                  ></eldamo-concept-hint>
+                  <div class="cite-card">
+                    <lustrous-flex align="center" gap="xs" wrap="wrap">
+                      <lustrous-button
+                        size="xs"
+                        variant="outline"
+                        icon=${this.copiedCitation === "markdown" ? "check" : "copy"}
+                        @click=${() => this.handleCopyCitation("markdown")}
+                      >
+                        ${this.copiedCitation === "markdown" ? "Copied MD" : "Markdown"}
+                      </lustrous-button>
+                      <lustrous-button
+                        size="xs"
+                        variant="outline"
+                        icon=${this.copiedCitation === "plain" ? "check" : "copy"}
+                        @click=${() => this.handleCopyCitation("plain")}
+                      >
+                        ${this.copiedCitation === "plain" ? "Copied Text" : "Plain"}
+                      </lustrous-button>
+                      <lustrous-button
+                        size="xs"
+                        variant="outline"
+                        icon=${this.copiedCitation === "bibtex" ? "check" : "copy"}
+                        @click=${() => this.handleCopyCitation("bibtex")}
+                      >
+                        ${this.copiedCitation === "bibtex" ? "Copied BibTeX" : "BibTeX"}
+                      </lustrous-button>
+                    </lustrous-flex>
+                    <div class="cite-links">
+                      <lustrous-link
+                        href=${this.detail?.eldamo_url || `https://eldamo.org/content/words/word-${entry.page_id}.html`}
+                        variant="primary"
+                        underline="hover"
+                        @click=${(e: Event) => {
+                          e.preventDefault();
+                          openExternalUrl(
+                            this.detail?.eldamo_url || `https://eldamo.org/content/words/word-${entry.page_id}.html`
+                          );
+                        }}
+                      >
+                        Open on Eldamo.org ↗
+                      </lustrous-link>
+                      ${refs.length > 0
+                        ? html`
+                            <lustrous-link
+                              href="https://cite.digitaltolkien.com/"
+                              variant="muted"
+                              underline="hover"
+                              @click=${(e: Event) => {
+                                e.preventDefault();
+                                openExternalUrl("https://cite.digitaltolkien.com/");
+                              }}
+                            >
+                              Cite Tolkien ↗
+                            </lustrous-link>
+                          `
+                        : ""}
+                    </div>
+                  </div>
+                </lustrous-flex>
               </lustrous-flex>
             `
           : html`

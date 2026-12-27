@@ -7,7 +7,8 @@ export type LinguisticTopicId =
   | "cognates"
   | "relations"
   | "stratigraphy"
-  | "attestations";
+  | "attestations"
+  | "citations";
 
 export interface LinguisticConceptGuide {
   id: LinguisticTopicId;
@@ -108,9 +109,19 @@ export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGui
     whatItIs:
       "Exact citations to published books and linguistic journals (LotR, Silmarillion, PE17–22, Vinyar Tengwar, Letters) where Tolkien wrote this word.",
     howToUse:
-      "Click any source pill (such as PE17 or LotR) to open Concordance and explore other words attested in the same work.",
+      "Hover any source pill for its full bibliographic citation, or click it to explore other words attested in the same work.",
     example: "PE17/67 refers to Parma Eldalamberon issue 17, page 67.",
     guideUrl: `${DOCS_BASE}/advanced/etymology-concordance/`,
+  },
+  citations: {
+    id: "citations",
+    title: "Scholarly Citations & Permalinks",
+    whatItIs:
+      "Ready-to-paste references crediting Paul Strack’s Eldamo (CC BY 4.0) alongside Tolkien’s underlying book and manuscript page numbers.",
+    howToUse:
+      "Copy Markdown for notes or forum posts, Plain Text for essays, or BibTeX for academic papers — or open the canonical entry directly on Eldamo.org.",
+    example: 'Strack, Paul. Eldamo (v0.8.14), "elen" (q, "star"), citing LotR/0377.3306, PE17/067.',
+    guideUrl: `${DOCS_BASE}/project/credits/`,
   },
 };
 

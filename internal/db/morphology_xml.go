@@ -4,9 +4,29 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 )
+
+var xmlHTMLTagRe = regexp.MustCompile(`<[^>]+>`)
+
+func stripXMLHTML(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	return strings.Join(strings.Fields(xmlHTMLTagRe.ReplaceAllString(raw, " ")), " ")
+}
+
+// SourceDefinition holds bibliographic metadata parsed from a top-level <source> tag in eldamo-data.xml.
+type SourceDefinition struct {
+	Prefix     string `json:"prefix"`
+	Name       string `json:"name"`
+	SourceType string `json:"source_type,omitempty"`
+	Cite       string `json:"cite,omitempty"`
+	NotesClean string `json:"notes_clean,omitempty"`
+	EldamoURL  string `json:"eldamo_url,omitempty"`
+}
 
 // WordElementRecord is a raw <element> morpheme child parsed directly under a <word> in eldamo-data.xml.
 type WordElementRecord struct {
@@ -333,4 +353,81 @@ func ParseLinguisticRelationsXML(xmlData []byte) (
 	}
 
 	return elements, inflections, relations, cognates, nil
+}
+
+// ParseSourcesXML extracts all top-level <source prefix="..." name="..." type="..."> definitions
+// (including cleaned <cite> and <notes> text) from eldamo-data.xml.
+func ParseSourcesXML(xmlData []byte) ([]SourceDefinition, error) {
+	dec := xml.NewDecoder(bytes.NewReader(xmlData))
+	var sources []SourceDefinition
+	seen := make(map[string]bool, 200)
+
+	var current *SourceDefinition
+	var activeChild string
+	var textBuf strings.Builder
+
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "source":
+				var src SourceDefinition
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "prefix":
+						src.Prefix = strings.TrimSpace(a.Value)
+					case "name":
+						src.Name = strings.TrimSpace(a.Value)
+					case "type":
+						src.SourceType = strings.TrimSpace(a.Value)
+					}
+				}
+				if src.Prefix != "" {
+					src.EldamoURL = "https://eldamo.org/content/references/ref-" + src.Prefix + ".html"
+					current = &src
+				}
+			case "cite", "notes":
+				if current != nil {
+					activeChild = t.Name.Local
+					textBuf.Reset()
+				}
+			}
+
+		case xml.CharData:
+			if current != nil && activeChild != "" {
+				textBuf.Write(t)
+			}
+
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "cite":
+				if current != nil && activeChild == "cite" {
+					current.Cite = stripXMLHTML(textBuf.String())
+					activeChild = ""
+				}
+			case "notes":
+				if current != nil && activeChild == "notes" {
+					current.NotesClean = stripXMLHTML(textBuf.String())
+					activeChild = ""
+				}
+			case "source":
+				if current != nil && current.Prefix != "" && !seen[current.Prefix] {
+					seen[current.Prefix] = true
+					sources = append(sources, *current)
+				}
+				current = nil
+				activeChild = ""
+			}
+		}
+	}
+
+	return sources, nil
 }

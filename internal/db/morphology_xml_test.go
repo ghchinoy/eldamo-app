@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -251,5 +252,86 @@ func TestStratigraphyFiltersAndCognateMatrix(t *testing.T) {
 	}
 	if matrix.Rows[0].PageID != 11 || matrix.Rows[0].RelationKind != "focus" {
 		t.Errorf("rows[0] = %+v, want focus page 11", matrix.Rows[0])
+	}
+}
+
+func TestParseSourcesXMLAndEntryCitations(t *testing.T) {
+	xmlSample := `<?xml version="1.0" encoding="UTF-8"?>
+<word-data version="0.8.14">
+  <source name="Parma Eldalamberon #17" prefix="PE17" type="work">
+    <cite>J.R.R. Tolkien, (editor) Christopher Gilson; 2007</cite>
+    <notes>&lt;p&gt;The seventeenth issue of &lt;i&gt;Parma Eldalamberon&lt;/i&gt;.&lt;/p&gt;</notes>
+  </source>
+</word-data>`
+
+	sources, err := ParseSourcesXML([]byte(xmlSample))
+	if err != nil {
+		t.Fatalf("ParseSourcesXML failed: %v", err)
+	}
+	if len(sources) != 1 || sources[0].Prefix != "PE17" || sources[0].SourceType != "work" {
+		t.Fatalf("sources = %+v", sources)
+	}
+	if !strings.Contains(sources[0].Cite, "Christopher Gilson") || strings.Contains(sources[0].NotesClean, "<p>") {
+		t.Errorf("unexpected cite/notes cleaning: %+v", sources[0])
+	}
+
+	dbPath := filepath.Join(t.TempDir(), "cite.db")
+	raw, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	_, err = raw.Exec(`
+		CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+		CREATE TABLE languages (id TEXT PRIMARY KEY, name TEXT NOT NULL, era TEXT, display_order INTEGER DEFAULT 0);
+		CREATE TABLE words (
+			page_id INTEGER PRIMARY KEY, v TEXT NOT NULL, l TEXT NOT NULL, speech TEXT, gloss TEXT,
+			cat TEXT, mark TEXT, stem TEXT, from_v TEXT, tengwar TEXT, orthography TEXT,
+			parent_page_id INTEGER, notes_raw TEXT, notes_clean TEXT, search_document TEXT
+		);
+		CREATE TABLE word_refs (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source TEXT NOT NULL, v TEXT, gloss TEXT);
+		CREATE TABLE word_derivations (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, source_v TEXT NOT NULL, source_lang TEXT, ref_source TEXT);
+		CREATE TABLE word_cognates (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, cognate_v TEXT NOT NULL, cognate_lang TEXT, ref_source TEXT);
+		CREATE TABLE sources (prefix TEXT PRIMARY KEY, name TEXT NOT NULL, source_type TEXT, cite TEXT, notes_clean TEXT);
+
+		INSERT INTO meta (key, value) VALUES ('dataset_version', '0.8.14');
+		INSERT INTO words (page_id, v, l, speech, gloss) VALUES (3925225673, 'elen', 'q', 'n', 'star');
+		INSERT INTO word_refs (page_id, source, v, gloss) VALUES (3925225673, 'PE17/67', 'elen', 'star');
+		INSERT INTO sources (prefix, name, source_type, cite, notes_clean)
+		VALUES ('PE17', 'Parma Eldalamberon #17', 'work', 'J.R.R. Tolkien, (editor) Christopher Gilson; 2007', 'The seventeenth issue of Parma Eldalamberon.');
+	`)
+	if err != nil {
+		t.Fatalf("seed db: %v", err)
+	}
+	_ = raw.Close()
+
+	d, err := NewDatabase(dbPath)
+	if err != nil {
+		t.Fatalf("NewDatabase: %v", err)
+	}
+	defer func() { _ = d.Close() }()
+
+	detail, err := d.GetFullEntry(3925225673)
+	if err != nil || detail == nil {
+		t.Fatalf("GetFullEntry failed: %v", err)
+	}
+	if detail.EldamoURL != "https://eldamo.org/content/words/word-3925225673.html" {
+		t.Errorf("EldamoURL = %q", detail.EldamoURL)
+	}
+	if detail.SourceDefs["PE17"].Name != "Parma Eldalamberon #17" {
+		t.Errorf("SourceDefs = %+v", detail.SourceDefs)
+	}
+
+	cites, err := d.GetEntryCitations(3925225673)
+	if err != nil || cites == nil {
+		t.Fatalf("GetEntryCitations failed: %v", err)
+	}
+	if !strings.Contains(cites.Markdown, "word-3925225673.html") || !strings.Contains(cites.Markdown, "PE17/67") {
+		t.Errorf("Markdown citation = %q", cites.Markdown)
+	}
+	if !strings.Contains(cites.BibTeX, "@misc{eldamo_3925225673") {
+		t.Errorf("BibTeX citation = %q", cites.BibTeX)
+	}
+	if cites.CiteTolkienURL != "https://cite.digitaltolkien.com/" {
+		t.Errorf("CiteTolkienURL = %q, want cite.digitaltolkien.com", cites.CiteTolkienURL)
 	}
 }
