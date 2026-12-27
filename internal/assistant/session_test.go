@@ -93,16 +93,16 @@ func TestSessionToolLoopAndCitationDeduplication(t *testing.T) {
 		return store.SearchFTS(query, nil, nil, limit)
 	})
 
-	if len(reg.Declarations()) != 6 {
-		t.Fatalf("registered tools = %d, want 6", len(reg.Declarations()))
+	if len(reg.Declarations()) != 7 {
+		t.Fatalf("registered tools = %d, want 7", len(reg.Declarations()))
 	}
 
 	provider := &scriptedProvider{
 		steps: []func(context.Context, TurnRequest, func(StreamChunk)) (*TurnResponse, error){
 			// Round 1: model invokes local__search_fts and local__get_entry (overlapping page_id 101)
 			func(_ context.Context, req TurnRequest, _ func(StreamChunk)) (*TurnResponse, error) {
-				if len(req.Tools) != 6 {
-					t.Errorf("round 1 tool count = %d, want 6", len(req.Tools))
+				if len(req.Tools) != 7 {
+					t.Errorf("round 1 tool count = %d, want 7", len(req.Tools))
 				}
 				return &TurnResponse{
 					ToolCalls: []ToolCall{

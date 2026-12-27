@@ -9,7 +9,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-side-panel";
 import "@ghchinoy/lustrous-lit/components/lustrous-spinner";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-tooltip";
-import { BrowseResult, FullEntryDetail, invokeApi } from "../api";
+import { BrowseResult, FullEntryDetail, invokeApi, ProsodyWordAnalysis } from "../api";
 import { transcribe, mapLanguageToMode } from "../services/glaemscribe";
 import { describeLanguage, describeMark, describeSpeech } from "../services/lexicon-glossary";
 import { tengwarStyles } from "../styles/tengwar-styles";
@@ -70,6 +70,8 @@ function groupAttestations(refs: AttestationRef[]): AttestationGroup[] {
     });
 }
 
+const NON_LEXICAL_SPEECH = new Set(["grammar", "phonetic-rule", "phonetics", "phoneme", "text"]);
+
 @customElement("eldamo-right-rail")
 export class EldamoRightRail extends LitElement {
   @property({ type: Object }) detail: FullEntryDetail | null = null;
@@ -77,6 +79,7 @@ export class EldamoRightRail extends LitElement {
   @property({ type: Boolean, reflect: true }) open = false;
 
   @state() private tengwarText = "";
+  @state() private prosodyWords: ProsodyWordAnalysis[] = [];
   @state() private showAllAttestations = false;
   @state() private showAllInflections = false;
   @state() private showAllUsedIn = false;
@@ -225,6 +228,76 @@ export class EldamoRightRail extends LitElement {
         color: var(--eldamo-gold-bright);
       }
 
+      .prosody-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--lustrous-space-s);
+        padding-block: var(--lustrous-space-s);
+        padding-inline: var(--lustrous-space-m);
+        border-radius: var(--lustrous-radius-s);
+        background-color: var(--lustrous-color-surface-container-low);
+        border: 1px solid var(--lustrous-color-outline-variant);
+      }
+
+      .prosody-headline {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--lustrous-space-s);
+        flex-wrap: wrap;
+      }
+
+      .prosody-formatted {
+        font-weight: 600;
+        font-size: 0.95rem;
+        letter-spacing: 0.02em;
+        color: var(--eldamo-gold-bright);
+      }
+
+      .prosody-ipa {
+        font-family: var(--lustrous-font-code);
+        font-size: 0.78rem;
+        color: var(--lustrous-color-on-surface-variant);
+      }
+
+      .syllable-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--lustrous-space-xs);
+      }
+
+      .syllable-chip {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        padding-block: 3px;
+        padding-inline: var(--lustrous-space-s);
+        border-radius: var(--lustrous-radius-xs);
+        background-color: var(--lustrous-color-surface-container-high);
+        border: 1px solid var(--lustrous-color-outline-variant);
+      }
+
+      .syllable-chip.stressed {
+        border-color: var(--eldamo-gold);
+        background-color: var(--lustrous-color-primary-container);
+      }
+
+      .syllable-text {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--lustrous-color-on-surface);
+      }
+
+      .syllable-chip.stressed .syllable-text {
+        color: var(--lustrous-color-on-primary-container);
+      }
+
+      .syllable-weight {
+        font-size: 0.68rem;
+        color: var(--lustrous-color-on-surface-variant);
+      }
+
       .attestation-group {
         display: flex;
         flex-direction: column;
@@ -271,6 +344,7 @@ export class EldamoRightRail extends LitElement {
       this.showAllUsedIn = false;
       this.extraUsedIn = null;
       this.loadingUsedIn = false;
+      this.prosodyWords = [];
       const mode = mapLanguageToMode(this.detail.entry.l);
       const reqId = ++this.currentRequestId;
       transcribe(this.detail.entry.v, mode)
@@ -284,6 +358,24 @@ export class EldamoRightRail extends LitElement {
             this.tengwarText = "";
           }
         });
+
+      const speechKey = (this.detail.entry.speech || "").trim().toLowerCase();
+      if (!NON_LEXICAL_SPEECH.has(speechKey)) {
+        invokeApi<ProsodyWordAnalysis[]>("analyze_prosody", {
+          text: this.detail.entry.v,
+          lang: this.detail.entry.l,
+        })
+          .then((res) => {
+            if (this.currentRequestId === reqId && Array.isArray(res)) {
+              this.prosodyWords = res.filter((w) => w.supported && w.components?.length > 0);
+            }
+          })
+          .catch(() => {
+            if (this.currentRequestId === reqId) {
+              this.prosodyWords = [];
+            }
+          });
+      }
     }
   }
 
@@ -419,6 +511,46 @@ export class EldamoRightRail extends LitElement {
                   <lustrous-text class="section-title" variant="overline" block>Gloss / Translation</lustrous-text>
                   <lustrous-text class="notes-text" variant="body-medium" block>${(entry.gloss || "").trim() || "(No direct gloss)"}</lustrous-text>
                 </lustrous-flex>
+
+                ${this.prosodyWords.length > 0
+                  ? html`
+                      <lustrous-flex direction="column" gap="xs">
+                        <eldamo-concept-hint
+                          topic="prosody"
+                          heading="Syllables & Stress"
+                        ></eldamo-concept-hint>
+                        <div class="prosody-card">
+                          <div class="prosody-headline">
+                            <span class="prosody-formatted">
+                              ${this.prosodyWords.map((w) => w.formatted).join(" ")}
+                            </span>
+                            <span class="prosody-ipa">
+                              /${this.prosodyWords.map((w) => w.ipa).join(" ")}/
+                            </span>
+                          </div>
+                          ${this.prosodyWords.length === 1
+                            ? html`
+                                <div class="syllable-strip">
+                                  ${this.prosodyWords[0].components.map((comp, cIdx) => html`
+                                    ${cIdx > 0 ? html`<span class="element-plus" aria-hidden="true">-</span>` : ""}
+                                    ${comp.syllables.map(
+                                      (syl) => html`
+                                        <div class="syllable-chip ${syl.is_stressed ? "stressed" : ""}">
+                                          <span class="syllable-text">
+                                            ${syl.is_stressed ? syl.text.toUpperCase() : syl.text}
+                                          </span>
+                                          <span class="syllable-weight">${syl.weight}</span>
+                                        </div>
+                                      `
+                                    )}
+                                  `)}
+                                </div>
+                              `
+                            : ""}
+                        </div>
+                      </lustrous-flex>
+                    `
+                  : ""}
 
                 ${entry.notes_clean
                   ? html`

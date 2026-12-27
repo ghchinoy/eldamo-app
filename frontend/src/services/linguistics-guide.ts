@@ -1,4 +1,5 @@
 export type LinguisticTopicId =
+  | "prosody"
   | "compound-elements"
   | "used-in-compounds"
   | "inflections"
@@ -18,6 +19,17 @@ export interface LinguisticConceptGuide {
 const DOCS_BASE = "https://ghchinoy.github.io/eldamo-app";
 
 export const LINGUISTIC_CONCEPTS: Record<LinguisticTopicId, LinguisticConceptGuide> = {
+  prosody: {
+    id: "prosody",
+    title: "Syllables, Weight & Stress (Prosody)",
+    whatItIs:
+      "How Quenya and Sindarin words divide into syllables and which syllable carries primary spoken stress under Tolkien’s Appendix E rules.",
+    howToUse:
+      "Read the CAPITALIZED syllable with primary emphasis. In 3+ syllable words, a Heavy second-to-last syllable (long vowel, diphthong, or closing consonant) attracts stress; otherwise stress falls one syllable earlier.",
+    example:
+      'Quenya EL·da·mar stresses the first syllable (penultimate "da" is Light), while Sindarin im·LAD·ris stresses "lad" (Heavy closed syllable).',
+    guideUrl: `${DOCS_BASE}/getting-started/tengwar/`,
+  },
   "compound-elements": {
     id: "compound-elements",
     title: "Compound Elements (Morphology)",

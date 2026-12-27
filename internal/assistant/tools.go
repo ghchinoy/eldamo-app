@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"eldamo-app/internal/db"
+	"eldamo-app/internal/prosody"
 )
 
 const (
@@ -347,6 +348,30 @@ func RegisterLocalLexiconTools(
 		}
 		items, cits := compactWordEntries(res.Entries)
 		return map[string]any{"element": el, "total_count": res.TotalCount, "entries": items}, cits, nil
+	})
+
+	reg.Register(ToolDeclaration{
+		Name:        "local__analyze_prosody",
+		Description: "Compute deterministic Appendix E syllabification, syllable weights (Light/Heavy/Superheavy), and primary metrical stress for Quenya, Sindarin, or Primitive Elvish words or phrases.",
+		ParametersJSONSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"text": map[string]any{"type": "string", "description": "Elvish word or phrase to syllabify (e.g. 'Eldamar', 'Imladris', 'Barad-dûr')."},
+				"lang": map[string]any{"type": "string", "description": "Eldamo language code ('q' Quenya, 's' Sindarin, 'p' Primitive Elvish)."},
+			},
+			"required": []string{"text", "lang"},
+		},
+	}, func(_ context.Context, args map[string]any) (map[string]any, []db.WordEntry, error) {
+		text := strings.TrimSpace(stringArg(args, "text"))
+		lang := strings.TrimSpace(stringArg(args, "lang"))
+		if text == "" || lang == "" {
+			return nil, nil, fmt.Errorf("text and lang are required")
+		}
+		analyses := prosody.AnalyzePhrase(text, lang)
+		if len(analyses) == 0 {
+			return map[string]any{"supported": false, "lang": lang, "text": text}, nil, nil
+		}
+		return map[string]any{"supported": true, "words": analyses}, nil, nil
 	})
 }
 

@@ -19,6 +19,34 @@ export function openExternalUrl(url: string): void {
   window.open(trimmed, "_blank", "noopener,noreferrer");
 }
 
+export interface ProsodySyllable {
+  onset: string;
+  nucleus: string;
+  coda: string;
+  text: string;
+  weight: "Light" | "Heavy" | "Superheavy";
+  is_diphthong: boolean;
+  is_stressed: boolean;
+}
+
+export interface ProsodyComponent {
+  component: string;
+  syllables: ProsodySyllable[];
+  stress_index: number;
+  formatted: string;
+  ipa: string;
+}
+
+export interface ProsodyWordAnalysis {
+  word: string;
+  lang: string;
+  lang_group: string;
+  supported: boolean;
+  formatted: string;
+  ipa: string;
+  components: ProsodyComponent[];
+}
+
 export interface WordElement {
   element_v: string;
   element_lang: string;
@@ -229,6 +257,9 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
         args?.page ?? null,
         args?.page_size ?? args?.pageSize ?? null
       )) as T;
+    }
+    if (cmd === "analyze_prosody") {
+      return (await app.AnalyzeProsody(args?.text ?? "", args?.lang ?? "")) as T;
     }
     if (cmd === "get_category_tree") {
       return (await app.GetCategoryTree()) as T;

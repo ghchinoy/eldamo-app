@@ -7,8 +7,17 @@ import "@ghchinoy/lustrous-lit/components/lustrous-grid";
 import "@ghchinoy/lustrous-lit/components/lustrous-select";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-text-area";
+import { invokeApi, ProsodyWordAnalysis } from "../api";
 import { transcribe, MODES, CHARSETS } from "../services/glaemscribe";
 import { tengwarStyles } from "../styles/tengwar-styles";
+import "./concept-hint";
+
+function modeToProsodyLang(modeId: string): string {
+  const lower = (modeId || "").toLowerCase();
+  if (lower.startsWith("quenya")) return "q";
+  if (lower.startsWith("sindarin") || lower.startsWith("beleriand")) return "s";
+  return "";
+}
 
 @customElement("eldamo-transliterator-bar")
 export class EldamoTransliteratorBar extends LitElement {
@@ -16,6 +25,7 @@ export class EldamoTransliteratorBar extends LitElement {
   @state() private selectedMode = "quenya-tengwar-classical";
   @state() private selectedCharset = "tengwar_guni_annatar";
   @state() private outputText = "";
+  @state() private prosodyWords: ProsodyWordAnalysis[] = [];
   @state() private copied = false;
   private currentRequestId = 0;
 
@@ -73,6 +83,74 @@ export class EldamoTransliteratorBar extends LitElement {
         top: var(--lustrous-space-m);
         inset-inline-end: var(--lustrous-space-m);
       }
+
+      .prosody-panel {
+        background-color: var(--lustrous-color-surface-container-low);
+        border: 1px solid var(--lustrous-color-outline-variant);
+        border-radius: var(--lustrous-radius-m);
+        padding: var(--lustrous-space-l);
+        display: flex;
+        flex-direction: column;
+        gap: var(--lustrous-space-m);
+      }
+
+      .prosody-phrase {
+        font-size: 1.15rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: var(--eldamo-gold-bright);
+      }
+
+      .prosody-ipa {
+        font-family: var(--lustrous-font-code);
+        font-size: 0.82rem;
+        color: var(--lustrous-color-on-surface-variant);
+      }
+
+      .word-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--lustrous-space-m);
+      }
+
+      .word-group {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--lustrous-space-xs);
+        padding-block: var(--lustrous-space-xs);
+        padding-inline: var(--lustrous-space-s);
+        border-radius: var(--lustrous-radius-s);
+        background-color: var(--lustrous-color-surface);
+        border: 1px solid var(--lustrous-color-outline-variant);
+      }
+
+      .syl-pill {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        padding-block: 2px;
+        padding-inline: var(--lustrous-space-xs);
+        border-radius: var(--lustrous-radius-xs);
+      }
+
+      .syl-pill.stressed {
+        background-color: var(--lustrous-color-primary-container);
+        color: var(--lustrous-color-on-primary-container);
+      }
+
+      .syl-txt {
+        font-size: 0.85rem;
+        font-weight: 600;
+      }
+
+      .syl-wt {
+        font-size: 0.65rem;
+        color: var(--lustrous-color-on-surface-variant);
+      }
+
+      .syl-pill.stressed .syl-wt {
+        color: var(--lustrous-color-on-primary-container);
+      }
     `,
   ];
 
@@ -92,6 +170,27 @@ export class EldamoTransliteratorBar extends LitElement {
       console.error("Transcription error:", err);
       if (this.currentRequestId === reqId) {
         this.outputText = "";
+      }
+    }
+
+    const prosodyLang = modeToProsodyLang(this.selectedMode);
+    if (!prosodyLang || !this.inputText.trim()) {
+      if (this.currentRequestId === reqId) {
+        this.prosodyWords = [];
+      }
+      return;
+    }
+    try {
+      const analyses = await invokeApi<ProsodyWordAnalysis[]>("analyze_prosody", {
+        text: this.inputText,
+        lang: prosodyLang,
+      });
+      if (this.currentRequestId === reqId && Array.isArray(analyses)) {
+        this.prosodyWords = analyses.filter((w) => w.supported && w.components?.length > 0);
+      }
+    } catch {
+      if (this.currentRequestId === reqId) {
+        this.prosodyWords = [];
       }
     }
   }
@@ -214,6 +313,43 @@ export class EldamoTransliteratorBar extends LitElement {
 
           ${this.outputText ? html`<div class="raw-code">Raw Font Sequence: ${this.outputText}</div>` : ""}
         </div>
+
+        ${this.prosodyWords.length > 0
+          ? html`
+              <div class="prosody-panel">
+                <eldamo-concept-hint
+                  topic="prosody"
+                  heading="Syllables, Weight & Stress (Appendix E)"
+                ></eldamo-concept-hint>
+                <lustrous-flex align="baseline" justify="space-between" gap="m" wrap="wrap">
+                  <span class="prosody-phrase">
+                    ${this.prosodyWords.map((w) => w.formatted).join("  ")}
+                  </span>
+                  <span class="prosody-ipa">
+                    /${this.prosodyWords.map((w) => w.ipa).join(" ")}/
+                  </span>
+                </lustrous-flex>
+                <div class="word-chips">
+                  ${this.prosodyWords.map(
+                    (w) => html`
+                      <div class="word-group">
+                        ${w.components.map((comp) =>
+                          comp.syllables.map(
+                            (syl) => html`
+                              <div class="syl-pill ${syl.is_stressed ? "stressed" : ""}">
+                                <span class="syl-txt">${syl.is_stressed ? syl.text.toUpperCase() : syl.text}</span>
+                                <span class="syl-wt">${syl.weight}</span>
+                              </div>
+                            `
+                          )
+                        )}
+                      </div>
+                    `
+                  )}
+                </div>
+              </div>
+            `
+          : ""}
       </div>
     `;
   }

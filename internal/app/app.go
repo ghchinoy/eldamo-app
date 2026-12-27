@@ -27,6 +27,7 @@ import (
 	"eldamo-app/internal/assistant"
 	"eldamo-app/internal/db"
 	"eldamo-app/internal/logging"
+	"eldamo-app/internal/prosody"
 
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	wailslogger "github.com/wailsapp/wails/v2/pkg/logger"
@@ -856,6 +857,13 @@ func (a *App) GetCompoundsByElement(elementV string, lang *string, page *int, pa
 		ps = *pageSize
 	}
 	return database.GetCompoundsByElement(elementV, lang, p, ps)
+}
+
+// AnalyzeProsody performs deterministic offline Appendix E syllabification,
+// syllable weight classification, and primary stress placement for Quenya,
+// Sindarin, and Primitive Elvish words or phrases.
+func (a *App) AnalyzeProsody(text string, lang string) []prosody.WordAnalysis {
+	return prosody.AnalyzePhrase(text, lang)
 }
 
 func (a *App) emitProgress(stage, text string, percent float64, completed bool, err string) {
