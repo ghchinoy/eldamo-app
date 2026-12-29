@@ -91,6 +91,11 @@ func main() {
 			Regex:   regexp.MustCompile(`Mithlond Reader v\$\{this\.version \|\| "` + regexp.QuoteMeta(currentVersion) + `"}`),
 			ReplFmt: `Mithlond Reader v${this.version || "` + targetVersion + `"}`,
 		},
+		{
+			Path:    "build/windows/msix/AppxManifest.xml",
+			Regex:   regexp.MustCompile(`Version="` + regexp.QuoteMeta(currentVersion) + `\.0"`),
+			ReplFmt: `Version="` + targetVersion + `.0"`,
+		},
 	}
 
 	updatedFiles := make(map[string]int)

@@ -1,0 +1,92 @@
+name: Build Windows MSIX (Microsoft Store)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-msix:
+    name: Build Windows MSIX Package (x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+
+      - name: Install Wails v2 CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+
+      - name: Install Frontend Dependencies
+        run: npm ci --prefix frontend
+
+      - name: Build Wails App (Windows x64, Pure Go)
+        env:
+          CGO_ENABLED: '0'
+        run: wails build -platform windows/amd64
+
+      - name: Package MSIX via MakeAppx.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $makeAppx = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $makeAppx) {
+            throw "makeappx.exe not found in Windows 10/11 SDK"
+          }
+          Write-Host "Using MakeAppx: $($makeAppx.FullName)"
+
+          $exe = Join-Path "build\bin" "Eldamo.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Expected compiled binary at $exe"
+          }
+
+          $stage = "msix-stage"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path "$stage\Assets" | Out-Null
+
+          Copy-Item $exe "$stage\Eldamo.exe"
+          Copy-Item "build\windows\msix\AppxManifest.xml" "$stage\AppxManifest.xml"
+          Copy-Item "build\windows\msix\Assets\*.png" "$stage\Assets\"
+
+          # Verify manifest version matches Partner Center 4-part requirement (X.Y.Z.0)
+          [xml]$manifest = Get-Content "$stage\AppxManifest.xml"
+          $ver = $manifest.Package.Identity.Version
+          Write-Host "MSIX Identity: $($manifest.Package.Identity.Name) v$ver ($($manifest.Package.Identity.Publisher))"
+          if ($ver -notmatch '^\d+\.\d+\.\d+\.0$') {
+            throw "Microsoft Store requires 4-part MSIX version ending in .0; got '$ver'"
+          }
+
+          $outMsix = "MithlondReaderForEldamo-x64.msix"
+          & $makeAppx.FullName pack /d $stage /p $outMsix /o
+          if ($LASTEXITCODE -ne 0) {
+            throw "makeappx.exe failed with exit code $LASTEXITCODE"
+          }
+
+          $hash = (Get-FileHash -Algorithm SHA256 $outMsix).Hash.ToLower()
+          $sizeMB = [math]::Round((Get-Item $outMsix).Length / 1MB, 2)
+          Write-Host "✓ Built $outMsix ($sizeMB MB, sha256:$hash)"
+
+      - name: Upload Unsigned MSIX Artifact for Partner Center
+        uses: actions/upload-artifact@v4
+        with:
+          name: MithlondReaderForEldamo-x64-msix
+          path: MithlondReaderForEldamo-x64.msix
+          retention-days: 90
