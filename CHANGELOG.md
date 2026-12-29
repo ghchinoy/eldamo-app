@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-28
+
+_First-run polish release: calmer offline Assistant fallback, hybrid semantic search re-ranking with LRU caching, in-app Feedback & Issues links, GitHub Issue Forms, and Vertex AI `:embedContent` builder fix._
+
+### Added
+
+- **GitHub Issue Forms & in-app feedback links:** add structured `.github/ISSUE_TEMPLATE/` forms (`bug_report.yml` with **Copy Diagnostics** guidance, `feedback.yml` for linguistic feature impressions, and `config.yml` routing lexicon-data fixes upstream to `pfstrack/eldamo`), plus calm *Feedback & Issues ↗* / *Report Issue ↗* links in the Activity & Error Log drawer, About dialog, and Starlight site footer `[eldamo-app-itm]`, `[eldamo-app-1o6]`.
+- **Hybrid semantic re-ranking & query-embedding LRU cache:** filter non-lexical entries (`phonetic-rule`, `phonetics`, `phoneme`, `grammar`) out of semantic search by default, add gentle era-tier and FTS5 RRF tiebreaking (`SearchVectorHybrid`) while preserving honest `[0, 1]` cosine similarity scores, and add a bounded 256-entry LRU query-embedding cache in `internal/app` `[eldamo-app-7hr]`.
+
+### Fixed
+
+- **Calmer offline Lexicon Assistant fallback:** stop `AskAssistant` and `StartAssistantTurn` from invoking `SearchVectorQuery` when no Gemini API key is configured so offline fallback queries no longer trigger warning toasts or unread bell badges `[eldamo-app-uyf]`.
+- **Vertex AI embedding builder endpoint:** update `generateEmbeddingsVertex()` in `cmd/builder` to call `gemini-embedding-2-preview:embedContent` with `outputDimensionality: 768` and cross-seed canonical `gemini-embedding-2` vector spaces cleanly `[eldamo-app-076]`.
+
 ## [0.3.1] - 2026-12-28
 
 _Pure-Go SQLite & `sqlite-vec` migration (`modernc.org/sqlite` + `modernc.org/sqlite/vec`), zero-CGO Windows builds, and privacy-respecting documentation analytics with app-to-docs UTM tags._
@@ -196,7 +210,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.1...v0.2.2
