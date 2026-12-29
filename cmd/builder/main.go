@@ -88,6 +88,34 @@ func deserializeFloat32(raw []byte) ([]float32, bool) {
 	return vec, true
 }
 
+func canonicalEmbeddingSpace(model string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(model))
+	if trimmed == "gemini-embedding-2-preview" {
+		return defaultEmbeddingModel
+	}
+	return trimmed
+}
+
+func sameEmbeddingSpace(a, b string) bool {
+	ca, cb := canonicalEmbeddingSpace(a), canonicalEmbeddingSpace(b)
+	return ca != "" && ca == cb
+}
+
+func vertexEmbeddingModel(model string) string {
+	trimmed := strings.TrimSpace(model)
+	if trimmed == "" || trimmed == defaultEmbeddingModel {
+		return "gemini-embedding-2-preview"
+	}
+	return trimmed
+}
+
+func vertexEmbedEndpoint(location, project, model string) string {
+	return fmt.Sprintf(
+		"https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/google/models/%s:embedContent",
+		location, project, location, vertexEmbeddingModel(model),
+	)
+}
+
 func loadSeedEmbeddings(seedDBPath, wantModel string) (map[string][]float32, map[int64]string, string, error) {
 	seedVectors := make(map[string][]float32)
 	prevDocs := make(map[int64]string)
@@ -122,7 +150,7 @@ func loadSeedEmbeddings(seedDBPath, wantModel string) (map[string][]float32, map
 	}
 	defer func() { _ = rows.Close() }()
 
-	modelMatches := seedModel == "" || seedModel == wantModel
+	modelMatches := seedModel == "" || sameEmbeddingSpace(seedModel, wantModel)
 	for rows.Next() {
 		var pid int64
 		var doc string
@@ -690,14 +718,15 @@ func generateEmbeddingsGemini(apiKey, model string, words []Word, seedVectors ma
 
 func fetchVertexEmbeddingWithRetry(client *http.Client, endpoint, text string) ([]float32, error) {
 	reqBody := map[string]any{
-		"instances": []map[string]string{
-			{"content": text},
+		"content": map[string]any{
+			"parts": []map[string]string{{"text": text}},
 		},
-		"parameters": map[string]any{
-			"outputDimensionality": 768,
-		},
+		"outputDimensionality": embeddingDimensions,
 	}
-	bodyBytes, _ := json.Marshal(reqBody)
+	bodyBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("marshal vertex embedContent request: %w", err)
+	}
 
 	backoff := 1 * time.Second
 	maxRetries := 5
@@ -710,15 +739,17 @@ func fetchVertexEmbeddingWithRetry(client *http.Client, endpoint, text string) (
 
 			if resp.StatusCode == http.StatusOK {
 				var vertexResp struct {
-					Predictions []struct {
-						Embeddings struct {
-							Values []float32 `json:"values"`
-						} `json:"embeddings"`
-					} `json:"predictions"`
+					Embedding struct {
+						Values []float32 `json:"values"`
+					} `json:"embedding"`
 				}
-				if err := json.Unmarshal(respBytes, &vertexResp); err == nil && len(vertexResp.Predictions) > 0 && len(vertexResp.Predictions[0].Embeddings.Values) == 768 {
-					return vertexResp.Predictions[0].Embeddings.Values, nil
+				if err := json.Unmarshal(respBytes, &vertexResp); err != nil {
+					return nil, fmt.Errorf("unmarshal vertex embedContent response: %w", err)
 				}
+				if len(vertexResp.Embedding.Values) != embeddingDimensions {
+					return nil, fmt.Errorf("vertex embedContent returned %d dimensions, want %d", len(vertexResp.Embedding.Values), embeddingDimensions)
+				}
+				return vertexResp.Embedding.Values, nil
 			}
 
 			if resp.StatusCode == 429 || resp.StatusCode == 503 || resp.StatusCode >= 500 {
@@ -758,7 +789,8 @@ func generateEmbeddingsVertex(project, location, model string, words []Word, see
 	client := oauth2.NewClient(ctx, creds.TokenSource)
 	client.Timeout = 30 * time.Second
 
-	endpoint := fmt.Sprintf("https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/google/models/%s:predict", location, project, location, model)
+	vertexModel := vertexEmbeddingModel(model)
+	endpoint := vertexEmbedEndpoint(location, project, model)
 
 	cache := make(map[string][]float32, len(seedVectors))
 	for doc, vec := range seedVectors {
@@ -779,8 +811,8 @@ func generateEmbeddingsVertex(project, location, model string, words []Word, see
 		}
 	}
 
-	fmt.Printf("\nGenerating Vertex AI Embeddings (%s, %d-dim, project=%s) across %d workers (%d pre-seeded)...\n",
-		model, embeddingDimensions, project, numWorkers, len(cache))
+	fmt.Printf("\nGenerating Vertex AI Embeddings (%s -> %s, %d-dim, project=%s) across %d workers (%d pre-seeded)...\n",
+		model, vertexModel, embeddingDimensions, project, numWorkers, len(cache))
 
 	result := make(map[int64][]float32, len(words))
 	var resultMu sync.Mutex
@@ -1040,7 +1072,7 @@ func main() {
 		seedVectors = make(map[string][]float32)
 		prevDocs = make(map[int64]string)
 	} else if seedDBPath != "" {
-		if seedModel != "" && seedModel != "none" && seedModel != embeddingModel {
+		if seedModel != "" && seedModel != "none" && !sameEmbeddingSpace(seedModel, embeddingModel) {
 			fmt.Printf("Notice: seed DB %s used embedding model %q (target: %q); skipping vector reuse to avoid mixing vector spaces.\n",
 				seedDBPath, seedModel, embeddingModel)
 		} else if len(seedVectors) > 0 {

@@ -54,6 +54,18 @@ type App struct {
 	assistantSession  *assistant.Session
 	historyMu         sync.Mutex
 	history           []NotificationEvent
+	embCacheMu        sync.Mutex
+	embCache          *embeddingCache
+	embedQueryFunc    func(apiKey, query string) ([]float32, error)
+}
+
+func (a *App) getEmbeddingCache() *embeddingCache {
+	a.embCacheMu.Lock()
+	defer a.embCacheMu.Unlock()
+	if a.embCache == nil {
+		a.embCache = newEmbeddingCache(defaultEmbeddingCacheCapacity)
+	}
+	return a.embCache
 }
 
 func (a *App) getDB() *db.Database {
@@ -497,14 +509,24 @@ func (a *App) SearchVectorQuery(query string, limit *int) ([]db.SearchResult, er
 	}
 
 	t0 := time.Now()
-	client := &http.Client{Timeout: 15 * time.Second}
-	vec, err := generateSingleEmbedding(client, *apiKey, query)
-	if err != nil {
-		a.emitNotification("warning", fmt.Sprintf("Semantic search API error: %v. Showing FTS keyword results.", err))
-		return database.SearchFTS(query, nil, nil, l)
+	cache := a.getEmbeddingCache()
+	vec, cacheHit := cache.Get(query)
+	if !cacheHit {
+		var err error
+		if a.embedQueryFunc != nil {
+			vec, err = a.embedQueryFunc(*apiKey, query)
+		} else {
+			client := &http.Client{Timeout: 15 * time.Second}
+			vec, err = generateSingleEmbedding(client, *apiKey, query)
+		}
+		if err != nil {
+			a.emitNotification("warning", fmt.Sprintf("Semantic search API error: %v. Showing FTS keyword results.", err))
+			return database.SearchFTS(query, nil, nil, l)
+		}
+		cache.Put(query, vec)
 	}
 
-	results, err := database.SearchVector(vec, l)
+	results, err := database.SearchVectorHybrid(vec, query, l)
 	if err != nil || len(results) == 0 {
 		a.emitNotification("warning", "No vector index matches found. Showing FTS keyword results.")
 		return database.SearchFTS(query, nil, nil, l)
@@ -514,6 +536,7 @@ func (a *App) SearchVectorQuery(query string, limit *int) ([]db.SearchResult, er
 		fmt.Sprintf("Semantic vector search completed (%d matches, top %.0f%%, %dms)", len(results), results[0].Score*100, time.Since(t0).Milliseconds()),
 		"matches", len(results),
 		"top_score", results[0].Score,
+		"cache_hit", cacheHit,
 		"duration_ms", time.Since(t0).Milliseconds(),
 	)
 	return results, nil

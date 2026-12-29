@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -483,50 +484,161 @@ func serializeFloat32(vec []float32) []byte {
 	return buf
 }
 
+var nonLexicalSpeeches = map[string]bool{
+	"phonetic-rule": true,
+	"phonetics":     true,
+	"phoneme":       true,
+	"grammar":       true,
+}
+
+func isNonLexicalSpeech(speech string) bool {
+	return nonLexicalSpeeches[strings.ToLower(strings.TrimSpace(speech))]
+}
+
+func eraTiebreakBoost(era string) float64 {
+	switch strings.ToLower(strings.TrimSpace(era)) {
+	case "late":
+		return 0.03
+	case "neo":
+		return 0.015
+	case "early":
+		return -0.025
+	default:
+		return 0.0
+	}
+}
+
 func (d *Database) SearchVector(queryVector []float32, limit int) ([]SearchResult, error) {
+	return d.searchVectorInternal(queryVector, "", limit)
+}
+
+// SearchVectorHybrid performs semantic KNN vector search, excludes non-lexical
+// entries (phonetic rules, phonemes, grammar notes), and applies a gentle
+// era-tier and FTS5 hybrid RRF tiebreaker while preserving honest cosine
+// similarity in SearchResult.Score.
+func (d *Database) SearchVectorHybrid(queryVector []float32, query string, limit int) ([]SearchResult, error) {
+	return d.searchVectorInternal(queryVector, query, limit)
+}
+
+func (d *Database) searchVectorInternal(queryVector []float32, query string, limit int) ([]SearchResult, error) {
 	if len(queryVector) == 0 {
 		return []SearchResult{}, nil
+	}
+	if limit <= 0 {
+		limit = 25
 	}
 
 	rawBytes := serializeFloat32(NormalizeL2(queryVector))
 
-	sqlStr := `SELECT w.page_id, w.v, w.l, COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.cat, ''), COALESCE(w.mark, ''), COALESCE(w.stem, ''), COALESCE(w.from_v, ''), COALESCE(w.tengwar, ''), COALESCE(w.orthography, ''), w.parent_page_id, COALESCE(w.notes_clean, ''), COALESCE(w.notes_raw, ''), v.distance
+	// Over-fetch so filtering out non-lexical entries and re-ranking still yields `limit` matches.
+	fetchK := limit * 3
+	if fetchK < limit+30 {
+		fetchK = limit + 30
+	}
+	if fetchK > 400 {
+		fetchK = 400
+	}
+
+	eraSelect := "''"
+	langJoin := ""
+	if d.hasTable("languages") {
+		eraSelect = "COALESCE(l.era, '')"
+		langJoin = "LEFT JOIN languages l ON l.id = w.l"
+	}
+
+	sqlStr := `SELECT w.page_id, w.v, w.l, COALESCE(w.speech, ''), COALESCE(w.gloss, ''), COALESCE(w.cat, ''), COALESCE(w.mark, ''), COALESCE(w.stem, ''), COALESCE(w.from_v, ''), COALESCE(w.tengwar, ''), COALESCE(w.orthography, ''), w.parent_page_id, COALESCE(w.notes_clean, ''), COALESCE(w.notes_raw, ''), v.distance, ` + eraSelect + `
               FROM word_vectors v
               JOIN words w ON v.page_id = w.page_id
+              ` + langJoin + `
               WHERE v.embedding MATCH ? AND k = ?
               ORDER BY v.distance`
 
-	rows, err := d.db.Query(sqlStr, rawBytes, limit)
+	rows, err := d.db.Query(sqlStr, rawBytes, fetchK)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	var results []SearchResult
+	// Optional fast FTS5 lookup for hybrid RRF boost when raw text query is supplied.
+	var ftsRankByID map[int64]int
+	if strings.TrimSpace(query) != "" {
+		ftsLimit := limit
+		if ftsLimit < 30 {
+			ftsLimit = 30
+		}
+		if ftsLimit > 50 {
+			ftsLimit = 50
+		}
+		if ftsRes, ftsErr := d.SearchFTS(query, nil, nil, ftsLimit); ftsErr == nil && len(ftsRes) > 0 {
+			ftsRankByID = make(map[int64]int, len(ftsRes))
+			for idx, fr := range ftsRes {
+				if _, seen := ftsRankByID[fr.Entry.PageID]; !seen {
+					ftsRankByID[fr.Entry.PageID] = idx
+				}
+			}
+		}
+	}
+
+	type rankedResult struct {
+		result    SearchResult
+		rankScore float64
+	}
+	var candidates []rankedResult
+
 	for rows.Next() {
 		var entry WordEntry
 		var parentID sql.NullInt64
 		var distance float64
+		var era string
 
 		err := rows.Scan(
 			&entry.PageID, &entry.V, &entry.L, &entry.Speech, &entry.Gloss,
 			&entry.Cat, &entry.Mark, &entry.Stem, &entry.FromV, &entry.Tengwar,
-			&entry.Orthography, &parentID, &entry.NotesClean, &entry.NotesRaw, &distance,
+			&entry.Orthography, &parentID, &entry.NotesClean, &entry.NotesRaw, &distance, &era,
 		)
 		if err != nil {
 			return nil, err
+		}
+		if isNonLexicalSpeech(entry.Speech) {
+			continue
 		}
 
 		if parentID.Valid {
 			entry.ParentPageID = &parentID.Int64
 		}
 
-		results = append(results, SearchResult{
-			Entry: entry,
-			Score: L2DistanceToCosineSimilarity(distance),
+		cosSim := L2DistanceToCosineSimilarity(distance)
+		rankScore := cosSim + eraTiebreakBoost(era)
+		if ftsRankByID != nil {
+			if ftsRank, ok := ftsRankByID[entry.PageID]; ok {
+				rankScore += 0.06 / (1.0 + float64(ftsRank)/5.0)
+			}
+		}
+
+		candidates = append(candidates, rankedResult{
+			result: SearchResult{
+				Entry: entry,
+				Score: cosSim,
+			},
+			rankScore: rankScore,
 		})
 	}
 
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if math.Abs(candidates[i].rankScore-candidates[j].rankScore) > 1e-9 {
+			return candidates[i].rankScore > candidates[j].rankScore
+		}
+		return candidates[i].result.Score > candidates[j].result.Score
+	})
+
+	if len(candidates) > limit {
+		candidates = candidates[:limit]
+	}
+
+	results := make([]SearchResult, len(candidates))
+	for i, c := range candidates {
+		results[i] = c.result
+	}
 	return results, nil
 }
 
