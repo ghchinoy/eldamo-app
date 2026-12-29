@@ -17,8 +17,10 @@ const platforms = [
     subtitle: 'Native NSIS Installer (Windows 10 / 11 x64)',
     assetName: 'Eldamo-Windows-installer.exe',
     downloadUrl: `${RELEASES_BASE}/download/Eldamo-Windows-installer.exe`,
-    steps: 'Run the installer. If Windows SmartScreen prompts "Windows protected your PC", select "More info" → "Run anyway".',
-    command: 'winget --version >nul 2>&1 & curl.exe -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-Windows-installer.exe',
+    steps: 'Run the installer to install Eldamo Desktop cleanly with no administrator password required on future releases.',
+    notice:
+      'Unsigned open-source installer (MIT): if Windows Defender SmartScreen shows “Windows protected your PC”, click More info → Run anyway. Verify hashes anytime in SHA256SUMS.txt on GitHub Releases.',
+    command: 'curl.exe -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-Windows-installer.exe',
   },
   {
     id: 'linux',
@@ -92,6 +94,12 @@ const uid = Math.random().toString(36).slice(2, 8);
       </div>
 
       <p class="dl-steps">{p.steps}</p>
+
+      {'notice' in p && p.notice && (
+        <div class="dl-notice" role="note">
+          <strong>Windows SmartScreen note:</strong>{' '}{p.notice}
+        </div>
+      )}
 
       <div class="dl-cmd-row">
         <code class="dl-code">{p.command}</code>
@@ -258,10 +266,22 @@ const uid = Math.random().toString(36).slice(2, 8);
   }
 
   .dl-steps {
-    margin: 0.5rem 0 1rem;
+    margin: 0.5rem 0 0.85rem;
     font-size: 0.95rem;
     color: var(--sl-color-gray-2);
     line-height: 1.6;
+  }
+
+  .dl-notice {
+    margin: 0 0 1rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid var(--eldamo-border);
+    border-inline-start: 3px solid var(--eldamo-gold);
+    background: var(--eldamo-gold-soft);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--sl-color-gray-1);
   }
 
   .dl-cmd-row {

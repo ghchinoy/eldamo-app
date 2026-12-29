@@ -17,8 +17,9 @@ Eldamo Desktop ships as a lightweight native desktop app for **macOS**, **Window
 - Drag **Eldamo Desktop** into your `/Applications` folder before launching so updates and settings persist cleanly.
 
 ### Windows
-- Run `Eldamo-Windows-installer.exe` to install via the native NSIS wizard.
-- Because the Windows binary is not yet cloud-HSM signed, Windows Defender SmartScreen may show *"Windows protected your PC"*. Select **More info** → **Run anyway** if you downloaded directly from the official [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest) page.
+- Run `Eldamo-Windows-installer.exe` to install via the native NSIS wizard (per-user install into `%LocalAppData%`, no administrator elevation required).
+- Because the Windows binary is an unsigned MIT open-source build, Windows Defender SmartScreen will show *"Windows protected your PC"*. Select **More info** → **Run anyway** if you downloaded directly from the official [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest) page.
+- You can optionally verify installer integrity against `SHA256SUMS.txt` attached to each GitHub Release (`certutil -hashfile Eldamo-Windows-installer.exe SHA256`).
 - Requires the standard Windows WebView2 runtime (preinstalled on Windows 11 and current Windows 10).
 
 ### Linux

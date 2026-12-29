@@ -115,7 +115,7 @@ jobs:
         env:
           CGO_ENABLED: '0'
         run: |
-          wails build -nsis
+          wails build -nsis -installscope user
 
       - name: Import macOS Code Signing Certificates
         if: matrix.os == 'macos-latest'
@@ -238,7 +238,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   carry-forward-dataset:
-    name: Carry Forward Published Dataset Assets
+    name: Carry Forward Dataset & Publish SHA256SUMS.txt
     needs: build-release
     runs-on: ubuntu-latest
     steps:
@@ -270,3 +270,21 @@ jobs:
               echo "Info: $asset not present on $SOURCE_TAG (skipping)"
             fi
           done
+
+      - name: Generate and Upload SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p checksum-assets
+          gh release download "$TARGET_TAG" --dir checksum-assets --clobber
+          rm -f checksum-assets/SHA256SUMS.txt
+          (
+            cd checksum-assets
+            LC_ALL=C sha256sum -- * > SHA256SUMS.txt
+          )
+          cat checksum-assets/SHA256SUMS.txt
+          gh release upload "$TARGET_TAG" checksum-assets/SHA256SUMS.txt --clobber
+          echo "✓ Attached SHA256SUMS.txt to $TARGET_TAG"
