@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-28
+
+_Pure-Go SQLite & `sqlite-vec` migration (`modernc.org/sqlite` + `modernc.org/sqlite/vec`), zero-CGO Windows builds, and privacy-respecting documentation analytics with app-to-docs UTM tags._
+
+### Changed
+
+- **Pure-Go SQLite & vector engine (`modernc.org/sqlite` + `/vec`):** replace CGO `mattn/go-sqlite3` and `asg017/sqlite-vec-go-bindings/cgo` with pure-Go `modernc.org/sqlite` (`v1.64.0`) and `modernc.org/sqlite/vec` (`sqlite-vec v0.1.9`), preserving 100% compatibility with existing `eldamo.db` archives while removing all `-tags sqlite_fts5` build requirements `[eldamo-app-1pp]`.
+- **CGO-free Windows CI builds:** remove Chocolatey MinGW-w64, SQLite amalgamation header downloads, and `CGO_CFLAGS` from `.github/workflows/release.yml` so Windows NSIS builds run cleanly with `CGO_ENABLED=0` `[eldamo-app-1pp]`.
+
+### Added
+
+- **Privacy-respecting docsite analytics & app UTM attribution:** add optional GA4 (`G-4V5QY3GPR3`) to the Astro Starlight documentation site with automatic Global Privacy Control (GPC) / Do Not Track (DNT) respect, a persistent footer one-click **Opt out** toggle with `_ga` cookie clearing, outbound release download tracking, and non-personal `utm_source=eldamo-desktop` tags on in-app `Read guide ↗` links while keeping Eldamo Desktop itself 100% zero-telemetry `[eldamo-app-kr8]`.
+
+### Removed
+
+- Move completed internal architecture spike memos out of public `docs/` into gitignored `plans/` and remove internal spike links from `README.md` and the Starlight site.
+
 ## [0.3.0] - 2026-12-26
 
 _Tolkien Linguistic Workbench & Educational Suite: offline morphology and inflections, Appendix E prosody analyzer, comparative cognate matrix with conceptual-period filters, diachronic sound-law explorer, scholarly citations, and Tolkien Linguistics 101 learner guides._
@@ -179,7 +196,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.0...v0.2.1
