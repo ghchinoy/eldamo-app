@@ -33,7 +33,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const AppVersion = "0.3.3"
+const AppVersion = "0.3.4"
 
 const (
 	maxExtractedDBBytes    = 2 << 30 // 2 GiB safety cap against zip bombs

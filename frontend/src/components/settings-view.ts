@@ -13,6 +13,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-switch";
 import "@ghchinoy/lustrous-lit/components/lustrous-tabs";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-text-input";
+import { disableAutocorrectInRoot } from "../utils/disable-autocorrect";
 import {
   invokeApi,
   loadApiKey,
@@ -194,6 +195,10 @@ export class EldamoSettingsView extends LitElement {
   private handleBuildDb() {
     const generate_vectors = this.dbOption === "vectors";
     invokeApi("start_build_local_db", { generate_vectors }).catch((err) => console.error("Build DB error:", err));
+  }
+
+  protected updated() {
+    disableAutocorrectInRoot(this.shadowRoot);
   }
 
   render() {

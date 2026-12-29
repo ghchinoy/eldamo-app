@@ -8,6 +8,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-text-input";
 import { PhoneticRuleSummary, SourceMeta } from "../api";
 import "./concept-hint";
+import { disableAutocorrectInRoot } from "../utils/disable-autocorrect";
 
 @customElement("eldamo-concordance-bar")
 export class EldamoConcordanceBar extends LitElement {
@@ -122,6 +123,10 @@ export class EldamoConcordanceBar extends LitElement {
         composed: true,
       })
     );
+  }
+
+  protected updated() {
+    disableAutocorrectInRoot(this.shadowRoot);
   }
 
   render() {

@@ -8,6 +8,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-segmented-control";
 import "@ghchinoy/lustrous-lit/components/lustrous-select";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "./concept-hint";
+import { disableAutocorrectInRoot } from "../utils/disable-autocorrect";
 
 @customElement("eldamo-search-bar")
 export class EldamoSearchBar extends LitElement {
@@ -160,6 +161,10 @@ export class EldamoSearchBar extends LitElement {
         composed: true,
       })
     );
+  }
+
+  protected updated() {
+    disableAutocorrectInRoot(this.shadowRoot);
   }
 
   render() {

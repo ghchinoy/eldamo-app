@@ -11,6 +11,7 @@ import { invokeApi, ProsodyWordAnalysis } from "../api";
 import { transcribe, MODES, CHARSETS } from "../services/glaemscribe";
 import { tengwarStyles } from "../styles/tengwar-styles";
 import "./concept-hint";
+import { disableAutocorrectInRoot } from "../utils/disable-autocorrect";
 
 function modeToProsodyLang(modeId: string): string {
   const lower = (modeId || "").toLowerCase();
@@ -224,6 +225,10 @@ export class EldamoTransliteratorBar extends LitElement {
     setTimeout(() => {
       this.copied = false;
     }, 2000);
+  }
+
+  protected updated() {
+    disableAutocorrectInRoot(this.shadowRoot);
   }
 
   render() {

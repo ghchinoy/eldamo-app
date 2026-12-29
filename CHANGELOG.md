@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-29
+
+_Patch release disabling macOS/OS autocorrect on Elvish lexicon inputs so words like `quenya` and `sindarin` are never silently rewritten._
+
+### Fixed
+
+- **Disable OS autocorrect & spellcheck on lexicon inputs:** set `autocorrect="off"`, `autocapitalize="off"`, and `spellcheck="false"` on the inner Shadow DOM `<input>` / `<textarea>` controls across Search, Lexicon Assistant, Tengwar Transliterator, Concordance, and Settings (`frontend/src/utils/disable-autocorrect.ts`) so macOS `WKWebView` no longer silently rewrites Elvish terms (e.g., `quenya` → `query`) `[eldamo-app-0rp]`.
+
 ## [0.3.3] - 2026-12-29
 
 _Application rename to **Mithlond Reader for Eldamo**, opt-in **Check for Updates** in the About dialog, richer upstream Eldamo builder impact reporting, and smoother per-user Windows installation. Note: macOS users upgrading from `Eldamo Desktop.app` can drag `Mithlond Reader for Eldamo.app` into `/Applications` and remove the old bundle; all local databases and settings carry over automatically._
@@ -225,7 +233,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.0...v0.3.1

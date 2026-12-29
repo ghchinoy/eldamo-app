@@ -1,6 +1,6 @@
 {
   "name": "eldamo-app",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Desktop app for the Eldamo Lexicon",
   "main": "index.js",
   "scripts": {

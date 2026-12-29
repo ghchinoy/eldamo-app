@@ -9,6 +9,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import "@ghchinoy/lustrous-lit/components/lustrous-text-area";
 import { AssistantStreamEvent, invokeApi, isWails, onAssistantStream } from "../api";
 import { renderMarkdown } from "../utils/markdown";
+import { disableAutocorrectInRoot } from "../utils/disable-autocorrect";
 import { WordEntry } from "./result-card";
 
 export interface ChatMessage {
@@ -442,6 +443,10 @@ export class EldamoChatBar extends LitElement {
         composed: true,
       })
     );
+  }
+
+  protected updated() {
+    disableAutocorrectInRoot(this.shadowRoot);
   }
 
   render() {
