@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-29
+
+_Application rename to **Mithlond Reader for Eldamo**, opt-in **Check for Updates** in the About dialog, richer upstream Eldamo builder impact reporting, and smoother per-user Windows installation. Note: macOS users upgrading from `Eldamo Desktop.app` can drag `Mithlond Reader for Eldamo.app` into `/Applications` and remove the old bundle; all local databases and settings carry over automatically._
+
+### Added
+
+- **Opt-in Check for Updates & Welcome User Guide link:** add a strictly user-triggered **Check for Updates** button in the About modal (`App.CheckForUpdates()`) that compares both the latest GitHub app release and `dataset-latest/dataset-manifest.json` against the local installation with zero background phone-home, plus a **Read User Guide ↗** link in the Welcome Guide modal `[eldamo-app-rpc]`.
+- **Upstream Eldamo `-dry-run` impact report & manifest generator:** enhance `cmd/builder -dry-run` with per-table row deltas across all 12 SQLite tables, sample added/modified/removed headwords, and schema/language drift checks (`knownWordChildTags`), plus `-write-manifest` to publish `dataset-manifest.json` alongside `eldamo-db.zip` and `eldamo-db-fts.zip` `[eldamo-app-sd3]`.
+- **Automated `SHA256SUMS.txt` & Windows SmartScreen guidance:** generate and attach `SHA256SUMS.txt` automatically on every GitHub release and surface clear inline Windows SmartScreen guidance on the download picker and installation guide `[eldamo-app-brh]`.
+
+### Changed
+
+- **Renamed to Mithlond Reader for Eldamo:** update the application name across native OS menus (`Mithlond Reader` menu bar via `CFBundleName`), macOS bundle (`Mithlond Reader for Eldamo.app`), Wails product metadata, Lit UI chrome (with updated `M` monogram and warm CC BY 4.0 attribution to Paul Strack's Eldamo scholarship), Starlight docs, README, and GitHub issue templates while keeping `com.mithlond.eldamo`, config folder `eldamo-app`, and release installer filenames stable `[eldamo-app-4we]`.
+- **Per-user Windows NSIS installer:** switch Windows CI builds to `wails build -nsis -installscope user` so Windows users can install without a UAC Administrator prompt `[eldamo-app-brh]`.
+
 ## [0.3.2] - 2026-12-28
 
 _First-run polish release: calmer offline Assistant fallback, hybrid semantic search re-ranking with LRU caching, in-app Feedback & Issues links, GitHub Issue Forms, and Vertex AI `:embedContent` builder fix._
@@ -210,7 +225,8 @@ _Initial release._
 - Offline FTS5 BM25 search, A–Z alphabetical browsing, semantic domain taxonomy, source concordance, persistent side-by-side etymology right rail, and optional 768-dim Gemini vector search & Lexicon Assistant.
 - Live Glaemscribe Tengwar script transliteration with bundled Annatar, Eldamar, and Parmaite web fonts.
 
-[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ghchinoy/eldamo-app/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ghchinoy/eldamo-app/compare/v0.2.2...v0.3.0

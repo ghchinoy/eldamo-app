@@ -25,7 +25,7 @@ export class StatusFooter extends LitElement {
     try {
       this.version = await invokeApi<string>("get_app_version");
     } catch {
-      this.version = "0.3.2";
+      this.version = "0.3.3";
     }
   }
 
@@ -151,7 +151,7 @@ export class StatusFooter extends LitElement {
                     ${modeLabel}
                   </lustrous-button>
                   <lustrous-text variant="caption" muted>
-                    Mithlond Reader v${this.version || "0.3.2"}
+                    Mithlond Reader v${this.version || "0.3.3"}
                   </lustrous-text>
                 </lustrous-flex>
               </lustrous-flex>

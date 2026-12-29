@@ -23,7 +23,7 @@ export class AboutModal extends LitElement {
       this.version = await invokeApi<string>("get_app_version");
       this.dbInfo = await invokeApi<DBInfo>("get_db_info");
     } catch {
-      this.version = "0.3.2";
+      this.version = "0.3.3";
     }
   }
 
@@ -135,7 +135,7 @@ export class AboutModal extends LitElement {
             <div class="logo-container" aria-hidden="true">M</div>
             <lustrous-flex direction="column" gap="xs">
               <lustrous-text class="app-title" variant="headline-small">Mithlond Reader for Eldamo</lustrous-text>
-              <lustrous-badge>Version ${this.version || "0.3.2"}</lustrous-badge>
+              <lustrous-badge>Version ${this.version || "0.3.3"}</lustrous-badge>
             </lustrous-flex>
           </lustrous-flex>
 
