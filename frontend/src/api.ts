@@ -254,6 +254,21 @@ export interface DBInfo {
   built_at?: string;
 }
 
+export interface UpdateCheckResult {
+  checked_at: string;
+  current_app_version: string;
+  latest_app_version?: string;
+  app_update_available: boolean;
+  app_release_url?: string;
+  current_dataset_version?: string;
+  current_dataset_sha256?: string;
+  latest_dataset_version?: string;
+  latest_dataset_sha256?: string;
+  dataset_update_available: boolean;
+  app_check_error?: string;
+  dataset_check_error?: string;
+}
+
 export function onDBProgress(callback: (event: ProgressEvent) => void): () => void {
   const win = window as any;
   if (win.runtime?.EventsOn) {
@@ -421,6 +436,9 @@ export async function invokeApi<T>(cmd: string, args?: Record<string, unknown>):
     }
     if (cmd === "get_app_version") {
       return (await app.GetAppVersion()) as T;
+    }
+    if (cmd === "check_for_updates") {
+      return (await app.CheckForUpdates()) as T;
     }
     if (cmd === "ask_assistant") {
       return (await app.AskAssistant(args?.prompt)) as T;
@@ -595,6 +613,18 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
   }
   if (cmd === "get_app_version") {
     return "0.3.2" as unknown as T;
+  }
+  if (cmd === "check_for_updates") {
+    return {
+      checked_at: new Date().toISOString(),
+      current_app_version: "0.3.2",
+      latest_app_version: "0.3.2",
+      app_update_available: false,
+      app_release_url: "https://github.com/ghchinoy/eldamo-app/releases/latest",
+      current_dataset_version: "0.8.14",
+      latest_dataset_version: "0.8.14",
+      dataset_update_available: false,
+    } as unknown as T;
   }
   if (cmd === "get_gemini_model") {
     return "gemini-helium" as unknown as T;

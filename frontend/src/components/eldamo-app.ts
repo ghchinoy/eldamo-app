@@ -1150,6 +1150,7 @@ export class EldamoApp extends LitElement {
       <eldamo-about-modal
         .open=${this.aboutOpen}
         @open-welcome=${() => (this.welcomeOpen = true)}
+        @open-db-settings=${this.handleOpenDBSettings}
         @modal-closed=${() => (this.aboutOpen = false)}
       ></eldamo-about-modal>
 

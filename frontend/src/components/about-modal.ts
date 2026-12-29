@@ -1,18 +1,21 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import "@ghchinoy/lustrous-lit/components/lustrous-badge";
+import "@ghchinoy/lustrous-lit/components/lustrous-button";
 import "@ghchinoy/lustrous-lit/components/lustrous-dialog";
 import "@ghchinoy/lustrous-lit/components/lustrous-flex";
 import "@ghchinoy/lustrous-lit/components/lustrous-grid";
 import "@ghchinoy/lustrous-lit/components/lustrous-link";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
-import { invokeApi, DBInfo, openExternalUrl } from "../api";
+import { invokeApi, DBInfo, openExternalUrl, UpdateCheckResult } from "../api";
 
 @customElement("eldamo-about-modal")
 export class AboutModal extends LitElement {
   @property({ type: Boolean }) open = false;
   @state() private version = "";
   @state() private dbInfo?: DBInfo;
+  @state() private checkingUpdates = false;
+  @state() private updateResult: UpdateCheckResult | null = null;
 
   async connectedCallback() {
     super.connectedCallback();
@@ -61,6 +64,17 @@ export class AboutModal extends LitElement {
     .pillar-title {
       color: var(--eldamo-gold-bright);
     }
+
+    .update-card {
+      background-color: var(--lustrous-color-surface-container-low);
+      padding-block: var(--lustrous-space-s);
+      padding-inline: var(--lustrous-space-m);
+      border-radius: var(--lustrous-radius-s);
+      border: 1px solid var(--lustrous-color-outline-variant);
+      display: flex;
+      flex-direction: column;
+      gap: var(--lustrous-space-xs);
+    }
   `;
 
   private handleCloseRequest(e: Event) {
@@ -77,6 +91,30 @@ export class AboutModal extends LitElement {
 
   private handleHide() {
     this.dispatchEvent(new CustomEvent("modal-closed", { bubbles: true, composed: true }));
+  }
+
+  private async handleCheckUpdates() {
+    if (this.checkingUpdates) return;
+    this.checkingUpdates = true;
+    try {
+      this.updateResult = await invokeApi<UpdateCheckResult>("check_for_updates");
+    } catch (e) {
+      console.warn("Update check failed:", e);
+      this.updateResult = {
+        checked_at: new Date().toISOString(),
+        current_app_version: this.version || "0.3.2",
+        app_update_available: false,
+        dataset_update_available: false,
+        app_check_error: "Could not check for updates right now.",
+      };
+    } finally {
+      this.checkingUpdates = false;
+    }
+  }
+
+  private handleOpenDBSettings() {
+    this.handleHide();
+    this.dispatchEvent(new CustomEvent("open-db-settings", { bubbles: true, composed: true }));
   }
 
   render() {
@@ -119,6 +157,79 @@ export class AboutModal extends LitElement {
               </lustrous-text>
             </div>
           </lustrous-grid>
+
+          <div class="update-card">
+            <lustrous-flex align="center" justify="space-between" gap="s" wrap="wrap">
+              <lustrous-text variant="body-small-emphasized">App &amp; Dataset Updates</lustrous-text>
+              <lustrous-button
+                size="xs"
+                variant="outline"
+                ?disabled=${this.checkingUpdates}
+                @click=${this.handleCheckUpdates}
+              >
+                ${this.checkingUpdates ? "Checking..." : "Check for Updates"}
+              </lustrous-button>
+            </lustrous-flex>
+            ${this.updateResult
+              ? html`
+                  <lustrous-flex direction="column" gap="xs">
+                    ${this.updateResult.app_check_error
+                      ? html`<lustrous-text variant="caption" muted block>${this.updateResult.app_check_error}</lustrous-text>`
+                      : this.updateResult.app_update_available
+                      ? html`
+                          <lustrous-flex align="center" justify="space-between" gap="s" wrap="wrap">
+                            <lustrous-badge size="compact" tone="accent">
+                              App v${this.updateResult.latest_app_version} available
+                            </lustrous-badge>
+                            <lustrous-link
+                              href=${this.updateResult.app_release_url || "https://github.com/ghchinoy/eldamo-app/releases/latest"}
+                              variant="primary"
+                              underline="always"
+                              @click=${(e: Event) => {
+                                e.preventDefault();
+                                openExternalUrl(
+                                  this.updateResult?.app_release_url || "https://github.com/ghchinoy/eldamo-app/releases/latest"
+                                );
+                              }}
+                            >
+                              Download Release ↗
+                            </lustrous-link>
+                          </lustrous-flex>
+                        `
+                      : html`
+                          <lustrous-text variant="caption" muted block>
+                            ✓ App v${this.updateResult.current_app_version} is up to date.
+                          </lustrous-text>
+                        `}
+
+                    ${this.updateResult.dataset_check_error
+                      ? html`<lustrous-text variant="caption" muted block>${this.updateResult.dataset_check_error}</lustrous-text>`
+                      : this.updateResult.dataset_update_available
+                      ? html`
+                          <lustrous-flex align="center" justify="space-between" gap="s" wrap="wrap">
+                            <lustrous-badge size="compact" tone="accent">
+                              Eldamo dataset v${this.updateResult.latest_dataset_version} available
+                            </lustrous-badge>
+                            <lustrous-button size="xs" variant="tonal" @click=${this.handleOpenDBSettings}>
+                              Update in Settings
+                            </lustrous-button>
+                          </lustrous-flex>
+                        `
+                      : this.updateResult.latest_dataset_version
+                      ? html`
+                          <lustrous-text variant="caption" muted block>
+                            ✓ Eldamo dataset v${this.updateResult.current_dataset_version || this.updateResult.latest_dataset_version} is up to date.
+                          </lustrous-text>
+                        `
+                      : ""}
+                  </lustrous-flex>
+                `
+              : html`
+                  <lustrous-text variant="caption" muted block>
+                    Manual check only — Eldamo never phones home in the background.
+                  </lustrous-text>
+                `}
+          </div>
 
           <lustrous-flex direction="column" gap="xs">
             <lustrous-text variant="body-small-emphasized">Credits</lustrous-text>

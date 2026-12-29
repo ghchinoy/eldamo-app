@@ -85,9 +85,10 @@ jobs:
           ### Maintainer Sync Steps
           ```bash
           make fetch-db          # ensure local dist/eldamo.db seeds incremental vectors
-          make build-db-dry-run  # preview word diff & embedding calls needed
-          make sync-db           # build FTS-only + incremental vector DBs, run eval, and zip
-          gh release upload dataset-latest dist/eldamo-db.zip dist/eldamo-db-fts.zip --clobber
+          make fetch-xml         # download latest upstream eldamo-data.xml
+          make build-db-dry-run  # inspect 12-table row deltas, schema drift & sample changed words
+          make sync-db           # build FTS-only + incremental vector DBs, run eval, zip + manifest
+          gh release upload dataset-latest dist/eldamo-db.zip dist/eldamo-db-fts.zip dist/dataset-manifest.json --clobber
           ```
           EOF
           )"

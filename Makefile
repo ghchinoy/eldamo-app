@@ -32,12 +32,12 @@ help:
 	@echo "  make fetch-db             Download prebuilt DB from GitHub Releases (no API key needed; DB_VARIANT=fts|vectors)"
 	@echo "  make fetch-xml            Download eldamo-data.xml from ELDAMO_XML_URL to ELDAMO_XML_PATH"
 	@echo "  make check-dataset-update Check pfstrack/eldamo master for dataset updates vs active database"
-	@echo "  make build-db-dry-run     Preview word diff and embedding API calls needed without writing DB"
+	@echo "  make build-db-dry-run     Preview 12-table impact report, schema drift & embedding API calls without writing DB"
 	@echo "  make build-db-fts         Build SQLite database with structured dictionary & FTS5 (100% offline, non-AI)"
 	@echo "  make build-db             Build incremental vector DB with Gemini Embedding 2 (seeds from prior DB)"
 	@echo "  make build-db-vertex      Build incremental vector DB using Vertex AI ADC (seeds from prior DB)"
-	@echo "  make sync-db              End-to-end maintainer sync: fetch XML -> FTS & Vector DBs -> eval -> zip"
-	@echo "  make package-db-release   Zip dist/eldamo.db into dist/eldamo-db.zip for release upload"
+	@echo "  make sync-db              End-to-end maintainer sync: fetch XML -> FTS & Vector DBs -> eval -> zips + manifest"
+	@echo "  make package-db-release   Zip dist/eldamo.db & emit dist/dataset-manifest.json for release upload"
 	@echo "  make package-db-fts-release Build & zip compact non-AI FTS DB into dist/eldamo-db-fts.zip"
 	@echo "  make bump-version         Bump version string across all project files (VERSION=0.x.x)"
 	@echo "  make eval                 Run search quality benchmark against active SQLite database (Go Engine)"
@@ -124,11 +124,12 @@ sync-db: fetch-xml package-db-fts-release
 	@$(MAKE) package-db-release
 	@echo ""
 	@echo "✓ Upstream dataset sync complete! Packages ready:"
-	@echo "  • dist/eldamo-db-fts.zip (compact 100% offline / non-AI)"
-	@echo "  • dist/eldamo-db.zip     (FTS5 + 768-dim Gemini vectors)"
+	@echo "  • dist/eldamo-db-fts.zip     (compact 100% offline / non-AI)"
+	@echo "  • dist/eldamo-db.zip         (FTS5 + 768-dim Gemini vectors)"
+	@echo "  • dist/dataset-manifest.json (metadata for in-app Check for Updates)"
 	@echo ""
 	@echo "To publish to the rolling dataset-latest release:"
-	@echo "  gh release upload $(DB_RELEASE_TAG) dist/eldamo-db.zip dist/eldamo-db-fts.zip --clobber"
+	@echo "  gh release upload $(DB_RELEASE_TAG) dist/eldamo-db.zip dist/eldamo-db-fts.zip dist/dataset-manifest.json --clobber"
 
 # 4. Evaluate Search Quality
 eval:
@@ -154,13 +155,14 @@ build-app-universal: build-frontend
 release-macos:
 	@WAILS="$(WAILS)" SIGN_ID="$(MACOS_SIGN_ID)" NOTARY_PROFILE="$(MACOS_NOTARY_PROFILE)" ./scripts/build_and_notarize_macos.sh
 
-# 6b. Package Vector DB Release Asset
+# 6b. Package Vector DB Release Asset & Dataset Manifest
 package-db-release:
 	@if [ ! -f "$(ELDAMO_DB_PATH)" ]; then echo "Error: $(ELDAMO_DB_PATH) not found. Run make build-db first."; exit 1; fi
 	@echo "Packaging $(ELDAMO_DB_PATH) -> dist/eldamo-db.zip..."
 	@rm -f dist/eldamo-db.zip
 	@cd dist && zip -9 eldamo-db.zip eldamo.db
-	@echo "✓ Created dist/eldamo-db.zip ($$(du -h dist/eldamo-db.zip | cut -f1))"
+	@go run $(GO_TAGS) ./cmd/builder -db "$(ELDAMO_DB_PATH)" -write-manifest dist/dataset-manifest.json
+	@echo "✓ Created dist/eldamo-db.zip ($$(du -h dist/eldamo-db.zip | cut -f1)) & dist/dataset-manifest.json"
 
 # 6c. Build & Package Compact Non-AI FTS-Only DB Release Asset
 package-db-fts-release:

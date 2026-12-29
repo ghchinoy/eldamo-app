@@ -6,7 +6,12 @@ import "@ghchinoy/lustrous-lit/components/lustrous-checkbox";
 import "@ghchinoy/lustrous-lit/components/lustrous-dialog";
 import "@ghchinoy/lustrous-lit/components/lustrous-flex";
 import "@ghchinoy/lustrous-lit/components/lustrous-grid";
+import "@ghchinoy/lustrous-lit/components/lustrous-link";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
+import { openExternalUrl } from "../api";
+
+const USER_GUIDE_URL =
+  "https://ghchinoy.github.io/eldamo-app/?utm_source=eldamo-desktop&utm_medium=welcome-modal";
 
 @customElement("eldamo-welcome-modal")
 export class WelcomeModal extends LitElement {
@@ -196,9 +201,22 @@ export class WelcomeModal extends LitElement {
                 `}
           </div>
 
-          <lustrous-checkbox .checked=${this.dontShowAgain} @lustrous-change=${this.handleOptOutChange}>
-            Don't show this welcome screen on startup
-          </lustrous-checkbox>
+          <lustrous-flex align="center" justify="space-between" gap="m" wrap="wrap">
+            <lustrous-checkbox .checked=${this.dontShowAgain} @lustrous-change=${this.handleOptOutChange}>
+              Don't show this welcome screen on startup
+            </lustrous-checkbox>
+            <lustrous-link
+              href=${USER_GUIDE_URL}
+              variant="primary"
+              underline="always"
+              @click=${(e: Event) => {
+                e.preventDefault();
+                openExternalUrl(USER_GUIDE_URL);
+              }}
+            >
+              Read User Guide ↗
+            </lustrous-link>
+          </lustrous-flex>
         </lustrous-flex>
       </lustrous-dialog>
     `;

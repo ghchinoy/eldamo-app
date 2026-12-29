@@ -20,7 +20,7 @@ Welcome to the developer documentation for **Eldamo App**, an offline-first cros
 
 ```
                    ┌──────────────────────────────────────────────┐
-                   │ eldamo-data.xml (35,994 words, ~30 MB)       │
+                   │ eldamo-data.xml (35,944 words, ~30 MB)       │
                    └──────────────────────┬───────────────────────┘
                                           │
                         go run ./cmd/builder (-vectors)
@@ -124,7 +124,7 @@ ELDAMO_LOG_LEVEL=debug make dev
 Eldamo separates **app builds** from **database builds** and separates **100% offline/non-AI features** from **optional AI embeddings**:
 
 - **Contributors developing the app** do not need an AI API key or embedding rebuild — run `make fetch-db` to download a prebuilt database from GitHub Releases (or `make build-db-fts` for a 2-second offline FTS-only build).
-- **Maintainers syncing upstream `pfstrack/eldamo` updates** run `make sync-db`, which incrementally seeds embeddings directly from the existing `dist/eldamo.db` (only calling the API for added/modified words), validates vector coverage (`>= 99.5%`), runs `make eval`, and packages both `dist/eldamo-db-fts.zip` (non-AI) and `dist/eldamo-db.zip` (FTS5 + 768-dim vectors).
+- **Maintainers syncing upstream `pfstrack/eldamo` updates** run `make fetch-xml && make build-db-dry-run` first to review the **Upstream Impact Report** (per-table row deltas across all 12 SQLite tables, sample added/modified/removed headwords, and **Schema Drift Check** for unknown `<word>` child tags or undeclared language codes), then run `make sync-db`, which incrementally seeds embeddings directly from the existing `dist/eldamo.db` (only calling the API for added/modified words), validates vector coverage (`>= 99.5%`), runs `make eval`, and packages `dist/eldamo-db-fts.zip` (non-AI), `dist/eldamo-db.zip` (FTS5 + 768-dim vectors), and `dist/dataset-manifest.json` (metadata powering the in-app **About → Check for Updates** button).
 
 ```bash
 # Option A (Fastest): Download a published prebuilt DB from GitHub Releases (no API key needed)
@@ -138,8 +138,11 @@ make build-db-fts
 # Check if upstream pfstrack/eldamo XML changed vs active DB
 make check-dataset-update
 
-# Preview added/modified/removed entries & API calls required (no writes or API calls)
+# Preview 12-table row deltas, schema drift warnings, sample changed words & API calls needed
 make build-db-dry-run
+
+# Emit dataset-manifest.json from an existing SQLite DB (also run by package-db-release)
+go run ./cmd/builder -db dist/eldamo.db -write-manifest dist/dataset-manifest.json
 
 # Build incremental 768-dim vector database (seeds from existing dist/eldamo.db)
 export GEMINI_API_KEY="your-api-key"
@@ -148,7 +151,7 @@ make build-db
 # Or use Google Cloud Vertex AI (ADC authentication, same gemini-embedding-2 model)
 make build-db-vertex
 
-# End-to-end maintainer sync (fetch XML -> FTS & Vector DBs -> eval -> release zips)
+# End-to-end maintainer sync (fetch XML -> FTS & Vector DBs -> eval -> zips + manifest)
 make sync-db                    # or: VERTEX=1 make sync-db
 
 # Run search quality benchmark suite (MRR, Recall@5, Recall@10)
@@ -157,6 +160,8 @@ make eval
 # Compile production Wails desktop application bundle
 make build-app
 ```
+
+> **Note on Schema Drift Warnings:** `cmd/builder/impact.go` tracks known direct child elements of `<word>` in `knownWordChildTags`. If `make build-db-dry-run` flags an unknown `<word>` tag or undeclared language code after an upstream `pfstrack/eldamo` release, inspect the XML before syncing to decide whether `cmd/builder/main.go` needs parser support and then update `knownWordChildTags`.
 
 ---
 
@@ -187,9 +192,9 @@ Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and
    ```
 
 4. **Automated Cross-Platform Binaries & Dataset Carry-Forward**:
-   GitHub Actions compiles, packages, and attaches native installers plus carries forward `eldamo-db.zip` and `eldamo-db-fts.zip` from the rolling `dataset-latest` release:
+   GitHub Actions compiles, packages, and attaches native installers, generates `SHA256SUMS.txt`, and carries forward `eldamo-db.zip` and `eldamo-db-fts.zip` from the rolling `dataset-latest` release:
    - **macOS**: `Eldamo-macOS.dmg` (Universal `x86_64` + `arm64`, inside-out Developer ID signed with `--timestamp` + `build/darwin/app.entitlements`, Apple notarized, stapled to `.app` before DMG packaging, and verified with `lipo`, `otool -L`, `codesign --verify`, `stapler validate`, and `spctl --assess`)
-   - **Windows**: `Eldamo-Windows-installer.exe` (NSIS installer, 100% pure-Go `CGO_ENABLED=0` via `modernc.org/sqlite` + `/vec`)
+   - **Windows**: `Eldamo-Windows-installer.exe` (Per-user NSIS installer via `-installscope user`, 100% pure-Go `CGO_ENABLED=0` via `modernc.org/sqlite` + `/vec`)
    - **Linux**: `Eldamo-Linux.tar.gz` (GTK3 / WebKit2 package)
 
 5. **Local macOS Signing, Notarization & Fallback Release (`make release-macos`)**:
@@ -206,8 +211,11 @@ Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and
 
 6. **Publish a Dataset Update (independent of app releases)**:
    ```bash
-   make sync-db
-   gh release upload dataset-latest dist/eldamo-db.zip dist/eldamo-db-fts.zip --clobber
+   make fetch-db          # ensure local dist/eldamo.db seeds incremental vectors
+   make fetch-xml         # download latest upstream eldamo-data.xml
+   make build-db-dry-run  # inspect 12-table row deltas, schema drift & sample changes
+   make sync-db           # build FTS & vector DBs, run eval, zip + write dataset-manifest.json
+   gh release upload dataset-latest dist/eldamo-db.zip dist/eldamo-db-fts.zip dist/dataset-manifest.json --clobber
    ```
 
 ---

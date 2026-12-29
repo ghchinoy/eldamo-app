@@ -188,7 +188,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ### Release & Version Management
 - **Never hand-edit version strings.** The version appears in 6 files/8 occurrences (`internal/app/app.go`, `wails.json`, `frontend/package.json`, `frontend/src/api.ts`, `frontend/src/components/about-modal.ts` x2, `frontend/src/components/status-footer.ts` x2). Always use `make bump-version VERSION=0.x.x` (built via `cmd/bumpversion`), which updates all of them atomically and validates consistency.
-- Full release process is documented in `docs/DEVELOPER_GUIDE.md` §5 — follow it exactly (bump → check → tag → push → CI builds → `make package-db-release` → upload DB asset).
+- Full release process is documented in `docs/DEVELOPER_GUIDE.md` §6 — follow it exactly (bump → check → tag → push → CI builds → `make sync-db` → upload DB archives + `dataset-manifest.json`).
 - **Release asset filenames are a public contract.** `mithlond-web`'s download landing page (`~/projects/mithlond-web/public/apps/eldamo-desktop/index.html`) hardcodes the exact asset names `Eldamo-macOS.dmg`, `Eldamo-Windows-installer.exe`, `Eldamo-Linux.tar.gz`. If you rename release assets in `.github/workflows/release.yml`, you MUST update that page too, or its download buttons will silently 404.
 
 ### macOS Notarization Gotcha
@@ -199,8 +199,11 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Windows CI (`release.yml`) builds with `CGO_ENABLED=0` and only needs NSIS (`choco install nsis`) — no MinGW or SQLite amalgamation headers.
 - When passing SQLite URI query parameters like `?mode=ro` to `modernc.org/sqlite`, always use the `file:` URI prefix with forward slashes (`"file:" + filepath.ToSlash(path) + "?mode=ro"`).
 
-### Eldamo Dataset Version Parsing
-- The upstream dataset's version lives in the **`<word-data version="X">`** root tag (e.g. `0.8.13`), not a hypothetical `<eldamo>` tag. `cmd/builder`'s `parseXML` and `checkDatasetUpdate` both parse this correctly now — don't reintroduce the old `<eldamo` search pattern.
+### Eldamo Dataset Sync, Impact Triage & Manifest
+- **Upstream Version Tag**: The upstream dataset's version lives in the **`<word-data version="X">`** root tag (e.g. `0.8.14`), not a hypothetical `<eldamo>` tag. `cmd/builder`'s `parseXML` and `checkDatasetUpdate` both parse this correctly now — don't reintroduce the old `<eldamo` search pattern.
+- **Always Dry-Run Before Syncing**: Before running `make sync-db` on an upstream `pfstrack/eldamo` XML update, run `make fetch-xml && make build-db-dry-run` to review the **Upstream Impact Report** (12-table row deltas, sample added/modified/removed headwords, and **Schema Drift Check**).
+- **Schema Drift Triage**: `cmd/builder/impact.go` tracks expected direct child tags of `<word>` in `knownWordChildTags`. If `-dry-run` warns about a new XML tag or undeclared language code, check whether `cmd/builder/main.go` needs parser support before adding it to `knownWordChildTags`.
+- **Dataset Manifest Contract**: `make package-db-release` emits `dist/dataset-manifest.json` via `cmd/builder -write-manifest`. Always upload all three files to `dataset-latest` (`dist/eldamo-db.zip`, `dist/eldamo-db-fts.zip`, `dist/dataset-manifest.json`) — the in-app **About → Check for Updates** button (`internal/app/updates.go`) reads `dataset-manifest.json` directly.
 
 ### Terminology
 - Use **"Lexicon Grounded AI"** in user-facing copy, never "RAG" (meaningless jargon to the target audience of Tolkien linguistics enthusiasts).

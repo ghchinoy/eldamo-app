@@ -119,9 +119,9 @@ ELDAMO_LOG_LEVEL=debug make dev
 
 App releases and dataset releases are decoupled:
 - **App binaries** are built, signed, notarized (macOS), and published automatically by `.github/workflows/release.yml` when a semver tag (`vX.Y.Z`) is pushed after `make bump-version VERSION=X.Y.Z`.
-- **Dataset archives** (`eldamo-db.zip` and `eldamo-db-fts.zip`) are published to the rolling `dataset-latest` release via `make sync-db` and carried forward onto app releases automatically.
+- **Dataset archives** (`eldamo-db.zip`, `eldamo-db-fts.zip`, and `dataset-manifest.json`) are published to the rolling `dataset-latest` release via `make sync-db` and carried forward onto app releases automatically.
 
-See [Developer Guide §5](docs/DEVELOPER_GUIDE.md#5-release--packaging-process) for the exact step-by-step release checklist.
+See [Developer Guide §6](docs/DEVELOPER_GUIDE.md#6-release--packaging-process) for the exact step-by-step release checklist.
 
 ---
 

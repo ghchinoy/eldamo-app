@@ -57,6 +57,7 @@ type App struct {
 	embCacheMu        sync.Mutex
 	embCache          *embeddingCache
 	embedQueryFunc    func(apiKey, query string) ([]float32, error)
+	updateHTTPClient  *http.Client
 }
 
 func (a *App) getEmbeddingCache() *embeddingCache {

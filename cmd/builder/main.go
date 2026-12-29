@@ -1011,6 +1011,7 @@ func main() {
 	checkUpdateFlag := flag.Bool("check-update", false, "Check upstream pfstrack/eldamo master dataset for updates against active SQLite database")
 	exitCodeFlag := flag.Bool("exit-code", false, "With -check-update, exit with code 2 when an upstream update is available")
 	dryRunFlag := flag.Bool("dry-run", false, "Parse XML and print diff + embedding workload against seed DB without writing output or calling APIs")
+	writeManifestFlag := flag.String("write-manifest", "", "Write dataset-manifest.json metadata from -db to the given path and exit")
 	minCoverageFlag := flag.Float64("min-coverage", 99.5, "Minimum vector coverage percentage required when -vectors is active (fails build before overwriting DB)")
 	workersFlag := flag.Int("workers", 8, "Number of concurrent embedding workers")
 	flag.Parse()
@@ -1018,6 +1019,15 @@ func main() {
 	dbPath := *dbPathFlag
 	if envDb := os.Getenv("ELDAMO_DB_PATH"); envDb != "" {
 		dbPath = envDb
+	}
+
+	if *writeManifestFlag != "" {
+		if err := writeDatasetManifest(dbPath, *writeManifestFlag); err != nil {
+			fmt.Printf("Error writing dataset manifest: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("✓ Wrote dataset manifest -> %s\n", *writeManifestFlag)
+		return
 	}
 
 	if *checkUpdateFlag {
@@ -1093,6 +1103,7 @@ func main() {
 	}
 
 	if *dryRunFlag {
+		printImpactReport(os.Stdout, seedDBPath, xmlPath, parsed, prevDocs)
 		fmt.Println("\n[dry-run] No database written and no embedding API requests issued.")
 		return
 	}
