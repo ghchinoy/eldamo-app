@@ -242,4 +242,9 @@ func TestAskAssistantFallbacks(t *testing.T) {
 	if !strings.Contains(resNoKey.Answer, "Add a Gemini API Key in Settings") {
 		t.Errorf("AskAssistant(%q) answer = %q, want API key settings hint", prompt, resNoKey.Answer)
 	}
+	for _, ev := range app.GetNotificationHistory() {
+		if ev.Level == "warning" || ev.Level == "error" {
+			t.Errorf("unexpected warning/error notification when AskAssistant runs without API key: %+v", ev)
+		}
+	}
 }

@@ -1,0 +1,40 @@
+name: Feedback & Feature Idea
+description: Share impressions, usability friction, or ideas for Tolkien linguistics features
+title: "[Feedback]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We'd love to hear how you use **Eldamo Desktop** — whether you're learning Quenya/Sindarin for the first time or doing deep etymological research!
+
+  - type: checkboxes
+    id: features
+    attributes:
+      label: Which features did you try?
+      options:
+        - label: Offline Search & A–Z Browse (including Period / Reliability filters)
+        - label: Tengwar Transliterator
+        - label: Syllables, Weight & Stress (Appendix E Prosody)
+        - label: Morphology (Compound Elements, Used in Compounds, Attested Inflections)
+        - label: Comparative Cognate Matrix & Cross-Period Links
+        - label: Diachronic Sound-Law Explorer
+        - label: Scholarly Citations (Markdown / Plain / BibTeX)
+        - label: Optional AI Semantic Search / Lexicon Assistant
+
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What worked well, felt confusing, or is missing?
+      description: Plain-English impressions are just as valuable as detailed feature requests.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How do you primarily use Eldamo Desktop?
+      options:
+        - 100% Offline (no AI)
+        - Offline + Optional AI (with my own Gemini API key)
+        - Just exploring / first-time install

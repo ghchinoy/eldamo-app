@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report a crash, broken feature, install issue, or unexpected behavior in Eldamo Desktop
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **Eldamo Desktop**! If you're reporting a typo or gloss correction in the Elvish lexicon entries themselves, please report it upstream to Paul Strack at [eldamo.org](https://eldamo.org/).
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS (Apple Silicon / M-series)
+        - macOS (Intel)
+        - Windows
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Eldamo Desktop Version
+      description: Found in Eldamo → About Eldamo (or bottom-left status bar).
+      placeholder: "e.g., v0.3.1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe what you did, what you expected to see, and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics Report (Optional — API keys are auto-redacted)
+      description: Open the bell icon (⌘⇧L / Ctrl+Shift+L) in Eldamo Desktop and click **Copy Diagnostics**, then paste here.
+      render: text

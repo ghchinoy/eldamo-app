@@ -4,10 +4,13 @@ import "@ghchinoy/lustrous-lit/components/lustrous-badge";
 import "@ghchinoy/lustrous-lit/components/lustrous-button";
 import "@ghchinoy/lustrous-lit/components/lustrous-flex";
 import "@ghchinoy/lustrous-lit/components/lustrous-icon-button";
+import "@ghchinoy/lustrous-lit/components/lustrous-link";
 import "@ghchinoy/lustrous-lit/components/lustrous-side-panel";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import { showSnack } from "@ghchinoy/lustrous-lit/components/lustrous-snackbar";
-import { DiagnosticsBundle, invokeApi, NotificationEvent } from "../api";
+import { DiagnosticsBundle, invokeApi, NotificationEvent, openExternalUrl } from "../api";
+
+const BUG_REPORT_URL = "https://github.com/ghchinoy/eldamo-app/issues/new?template=bug_report.yml";
 
 @customElement("eldamo-notification-drawer")
 export class EldamoNotificationDrawer extends LitElement {
@@ -205,16 +208,29 @@ export class EldamoNotificationDrawer extends LitElement {
         </div>
 
         <div slot="footer" class="drawer-footer">
-          <lustrous-flex align="center" justify="space-between" gap="s" width="full">
-            <lustrous-button
-              variant="tonal"
-              size="xs"
-              icon="copy"
-              ?disabled=${this.exporting}
-              @click=${this.handleCopyDiagnostics}
-            >
-              ${this.exporting ? "Exporting..." : "Copy Diagnostics"}
-            </lustrous-button>
+          <lustrous-flex align="center" justify="space-between" gap="s" wrap="wrap" width="full">
+            <lustrous-flex align="center" gap="s">
+              <lustrous-button
+                variant="tonal"
+                size="xs"
+                icon="copy"
+                ?disabled=${this.exporting}
+                @click=${this.handleCopyDiagnostics}
+              >
+                ${this.exporting ? "Exporting..." : "Copy Diagnostics"}
+              </lustrous-button>
+              <lustrous-link
+                href=${BUG_REPORT_URL}
+                variant="muted"
+                underline="hover"
+                @click=${(e: Event) => {
+                  e.preventDefault();
+                  openExternalUrl(BUG_REPORT_URL);
+                }}
+              >
+                Report Issue ↗
+              </lustrous-link>
+            </lustrous-flex>
             <lustrous-button
               variant="outline"
               size="xs"

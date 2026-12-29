@@ -504,7 +504,7 @@ func (a *App) SearchVectorQuery(query string, limit *int) ([]db.SearchResult, er
 
 	apiKey, _ := a.GetAPIKey()
 	if apiKey == nil || *apiKey == "" {
-		a.emitNotification("warning", "Gemini API Key required for Semantic Vector Search. Showing FTS keyword results.")
+		a.recordActivity("ai", "info", "Semantic vector search skipped (no Gemini API key); using offline FTS search")
 		return database.SearchFTS(query, nil, nil, l)
 	}
 
@@ -594,13 +594,20 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 		return nil, fmt.Errorf("database not loaded")
 	}
 
-	var entries []db.WordEntry
-	var citations []db.WordEntry
-	searchResults, err := a.SearchVectorQuery(prompt, ptr(5))
-	if err != nil || len(searchResults) == 0 {
+	apiKey, _ := a.GetAPIKey()
+	hasKey := apiKey != nil && *apiKey != ""
+
+	var searchResults []db.SearchResult
+	var err error
+	if hasKey {
+		searchResults, err = a.SearchVectorQuery(prompt, ptr(5))
+	}
+	if !hasKey || err != nil || len(searchResults) == 0 {
 		searchResults, _ = database.SearchFTS(prompt, nil, nil, 5)
 	}
 
+	var entries []db.WordEntry
+	var citations []db.WordEntry
 	for _, sr := range searchResults {
 		entries = append(entries, sr.Entry)
 		citations = append(citations, sr.Entry)
@@ -610,8 +617,7 @@ func (a *App) AskAssistant(prompt string) (*AssistantResponse, error) {
 		return formatFallbackEntries(entries, note)
 	}
 
-	apiKey, _ := a.GetAPIKey()
-	if apiKey == nil || *apiKey == "" {
+	if !hasKey {
 		return &AssistantResponse{
 			Answer:    renderFallbackAnswer("*(Add a Gemini API Key in Settings for AI-generated responses)*"),
 			Citations: citations,
@@ -725,11 +731,19 @@ func (a *App) StartAssistantTurn(prompt string) (string, error) {
 	turnID := fmt.Sprintf("turn-%d", time.Now().UnixNano())
 
 	go func() {
-		var entries []db.WordEntry
-		searchResults, err := a.SearchVectorQuery(trimmedPrompt, ptr(5))
-		if err != nil || len(searchResults) == 0 {
+		apiKey, _ := a.GetAPIKey()
+		hasKey := apiKey != nil && *apiKey != ""
+
+		var searchResults []db.SearchResult
+		var err error
+		if hasKey {
+			searchResults, err = a.SearchVectorQuery(trimmedPrompt, ptr(5))
+		}
+		if !hasKey || err != nil || len(searchResults) == 0 {
 			searchResults, _ = database.SearchFTS(trimmedPrompt, nil, nil, 5)
 		}
+
+		var entries []db.WordEntry
 		for _, sr := range searchResults {
 			entries = append(entries, sr.Entry)
 		}
@@ -738,8 +752,7 @@ func (a *App) StartAssistantTurn(prompt string) (string, error) {
 			return formatFallbackEntries(entries, note)
 		}
 
-		apiKey, _ := a.GetAPIKey()
-		if apiKey == nil || *apiKey == "" {
+		if !hasKey {
 			a.emitAssistantStream(assistant.StreamEvent{
 				TurnID:    turnID,
 				Type:      assistant.EventDone,

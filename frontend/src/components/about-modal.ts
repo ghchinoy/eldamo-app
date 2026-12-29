@@ -138,6 +138,20 @@ export class AboutModal extends LitElement {
               </lustrous-link>.
               Tengwar script rendering powered by <strong>Glaemscribe</strong> (Benjamin Babut, AGPLv3).
             </lustrous-text>
+            <lustrous-text variant="caption" muted block>
+              Have feedback or spotted a bug?
+              <lustrous-link
+                href="https://github.com/ghchinoy/eldamo-app/issues/new/choose"
+                variant="primary"
+                underline="always"
+                @click=${(e: Event) => {
+                  e.preventDefault();
+                  openExternalUrl("https://github.com/ghchinoy/eldamo-app/issues/new/choose");
+                }}
+              >
+                Send Feedback / Report Issue ↗
+              </lustrous-link>
+            </lustrous-text>
           </lustrous-flex>
         </lustrous-flex>
       </lustrous-dialog>
