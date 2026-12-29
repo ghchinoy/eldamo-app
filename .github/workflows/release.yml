@@ -18,13 +18,11 @@ jobs:
         include:
           - os: macos-latest
             asset_name: Eldamo-macOS.dmg
-            build_tags: 'sqlite_fts5'
           - os: ubuntu-latest
             asset_name: Eldamo-Linux.tar.gz
-            build_tags: 'sqlite_fts5,webkit2_41'
+            build_tags: 'webkit2_41'
           - os: windows-latest
             asset_name: Eldamo-Windows-installer.exe
-            build_tags: 'sqlite_fts5'
 
     steps:
       - name: Checkout Source
@@ -52,18 +50,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
 
-      - name: Install Windows Build Dependencies (MinGW, SQLite & NSIS)
+      - name: Install Windows Build Dependencies (NSIS)
         if: matrix.os == 'windows-latest'
         shell: pwsh
         run: |
-          choco install mingw nsis --no-progress
-          echo "C:\tools\mingw64\bin" >> $env:GITHUB_PATH
+          choco install nsis --no-progress
           echo "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
-
-          # Download SQLite amalgamation headers for CGO (sqlite-vec)
-          Invoke-WebRequest -Uri "https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip" -OutFile "sqlite.zip"
-          Expand-Archive -Path "sqlite.zip" -DestinationPath "C:\sqlite"
-          echo "CGO_CFLAGS=-IC:\sqlite\sqlite-amalgamation-3460100" >> $env:GITHUB_ENV
 
       - name: Install Wails v2 CLI
         run: |
@@ -76,7 +68,7 @@ jobs:
       - name: Build Wails App (macOS Universal)
         if: matrix.os == 'macos-latest'
         run: |
-          wails build -platform darwin/universal -tags "${{ matrix.build_tags }}"
+          wails build -platform darwin/universal
 
       - name: Verify macOS Universal Binary, Info.plist & Portability
         if: matrix.os == 'macos-latest'
@@ -121,9 +113,9 @@ jobs:
       - name: Build Wails App (Windows NSIS)
         if: matrix.os == 'windows-latest'
         env:
-          CGO_ENABLED: '1'
+          CGO_ENABLED: '0'
         run: |
-          wails build -tags "${{ matrix.build_tags }}" -nsis
+          wails build -nsis
 
       - name: Import macOS Code Signing Certificates
         if: matrix.os == 'macos-latest'

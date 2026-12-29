@@ -29,7 +29,6 @@ import (
 	"eldamo-app/internal/logging"
 	"eldamo-app/internal/prosody"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	wailslogger "github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -1214,8 +1213,7 @@ func (a *App) StartBuildLocalDB(generateVectors bool) error {
 		a.setDB(nil)
 		_ = os.Remove(dbPath)
 
-		sqlite_vec.Auto()
-		sqliteDB, err := sql.Open("sqlite3", dbPath)
+		sqliteDB, err := sql.Open("sqlite", dbPath)
 		if err != nil {
 			a.emitProgress("error", "Failed to create SQLite DB", 0.0, false, err.Error())
 			return

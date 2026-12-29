@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite/vec"
 )
 
 type WordEntry struct {
@@ -287,9 +287,7 @@ func GetWritableDBPath() string {
 }
 
 func NewDatabase(dbPath string) (*Database, error) {
-	sqlite_vec.Auto()
-
-	db, err := sql.Open("sqlite3", dbPath)
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlite database: %w", err)
 	}

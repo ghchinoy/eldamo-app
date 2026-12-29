@@ -32,7 +32,7 @@ Welcome to the developer documentation for **Eldamo App**, an offline-first cros
                                           │
                    ┌──────────────────────┴───────────────────────┐
                    │             Wails v2 (Go) Backend            │
-                   │  mattn/go-sqlite3 + sqlite-vec + slog logs   │
+                   │  modernc.org/sqlite (/vec) + slog logs       │
                    └──────────────────────┬───────────────────────┘
                                           │ IPC (Go struct bindings)
                    ┌──────────────────────┴───────────────────────┐
@@ -110,8 +110,8 @@ make fetch-db           # or: make build-db-fts
 make check
 
 # 5. Run Go race tests & linter
-go test -race -tags "sqlite_fts5" ./...
-golangci-lint run --build-tags sqlite_fts5 ./...
+go test -race ./...
+golangci-lint run ./...
 
 # 6. Launch application in Wails dev mode
 ELDAMO_LOG_LEVEL=debug make dev
@@ -174,7 +174,7 @@ Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and
 2. **Verify builds & tests**:
    ```bash
    make check
-   go test -race -tags "sqlite_fts5" ./...
+   go test -race ./...
    ```
 
 3. **Commit version bump & tag release**:
@@ -189,7 +189,7 @@ Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and
 4. **Automated Cross-Platform Binaries & Dataset Carry-Forward**:
    GitHub Actions compiles, packages, and attaches native installers plus carries forward `eldamo-db.zip` and `eldamo-db-fts.zip` from the rolling `dataset-latest` release:
    - **macOS**: `Eldamo-macOS.dmg` (Universal `x86_64` + `arm64`, inside-out Developer ID signed with `--timestamp` + `build/darwin/app.entitlements`, Apple notarized, stapled to `.app` before DMG packaging, and verified with `lipo`, `otool -L`, `codesign --verify`, `stapler validate`, and `spctl --assess`)
-   - **Windows**: `Eldamo-Windows-installer.exe` (NSIS installer via CGO MinGW + SQLite amalgamation)
+   - **Windows**: `Eldamo-Windows-installer.exe` (NSIS installer, 100% pure-Go `CGO_ENABLED=0` via `modernc.org/sqlite` + `/vec`)
    - **Linux**: `Eldamo-Linux.tar.gz` (GTK3 / WebKit2 package)
 
 5. **Local macOS Signing, Notarization & Fallback Release (`make release-macos`)**:
@@ -227,4 +227,4 @@ bd update <id> --claim
 bd close <id> --reason "Completed"
 ```
 
-Please run `make check` and `go test -race -tags "sqlite_fts5" ./...` before submitting pull requests.
+Please run `make check` and `go test -race ./...` before submitting pull requests.

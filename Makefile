@@ -9,7 +9,7 @@ DB_VARIANT         ?= vectors
 DB_RELEASE_REPO    ?= ghchinoy/eldamo-app
 DB_RELEASE_TAG     ?= dataset-latest
 WAILS                ?= $(HOME)/go/bin/wails
-GO_TAGS              ?= -tags "sqlite_fts5"
+GO_TAGS              ?=
 MACOS_SIGN_ID        ?= Developer ID Application: Hussain Chinoy (RXEF4MXK8Y)
 MACOS_NOTARY_PROFILE ?= AC_NOTARY_PROFILE
 
@@ -142,12 +142,12 @@ build-frontend:
 # 6. Build App (Wails Go Backend)
 build-app: build-frontend
 	@echo "Compiling Wails Go application..."
-	@$(WAILS) build -tags "sqlite_fts5"
+	@$(WAILS) build
 
 # 6a. Build macOS Universal App (x86_64 + arm64)
 build-app-universal: build-frontend
 	@echo "Compiling macOS Universal (x86_64 + arm64) Wails application..."
-	@$(WAILS) build -platform darwin/universal -tags "sqlite_fts5"
+	@$(WAILS) build -platform darwin/universal
 	@lipo -info "build/bin/Eldamo Desktop.app/Contents/MacOS/Eldamo"
 
 # 6a2. Local macOS Signed/Notarized Release & Quarantine Verification (use MACOS_SIGN_ID=- for ad-hoc check)
@@ -185,7 +185,7 @@ check: build-frontend
 # 8. Dev Mode
 dev:
 	@echo "Starting Wails dev server..."
-	@$(WAILS) dev -tags "sqlite_fts5"
+	@$(WAILS) dev
 
 # 9. Clean Build Artifacts
 clean:

@@ -56,7 +56,7 @@ func TestParseMorphologyXMLSeparatesWordAndRefScopes(t *testing.T) {
 func TestGetFullEntryAndReverseCompoundsWithAndWithoutMorphologyTables(t *testing.T) {
 	// 1. Legacy database WITHOUT word_elements / word_inflections must degrade cleanly.
 	legacyPath := filepath.Join(t.TempDir(), "legacy.db")
-	rawLegacy, err := sql.Open("sqlite3", legacyPath)
+	rawLegacy, err := sql.Open("sqlite", legacyPath)
 	if err != nil {
 		t.Fatalf("open legacy db: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestGetFullEntryAndReverseCompoundsWithAndWithoutMorphologyTables(t *testin
 
 	// 2. Enriched database WITH word_elements + word_inflections resolves forward & reverse lookups.
 	richPath := filepath.Join(t.TempDir(), "rich.db")
-	rawRich, err := sql.Open("sqlite3", richPath)
+	rawRich, err := sql.Open("sqlite", richPath)
 	if err != nil {
 		t.Fatalf("open rich db: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestGetFullEntryAndReverseCompoundsWithAndWithoutMorphologyTables(t *testin
 
 func TestStratigraphyFiltersAndCognateMatrix(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "strat.db")
-	raw, err := sql.Open("sqlite3", dbPath)
+	raw, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestParseSourcesXMLAndEntryCitations(t *testing.T) {
 	}
 
 	dbPath := filepath.Join(t.TempDir(), "cite.db")
-	raw, err := sql.Open("sqlite3", dbPath)
+	raw, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -365,7 +365,7 @@ func TestParsePhonologyXMLAndSoundLawQueries(t *testing.T) {
 	}
 
 	dbPath := filepath.Join(t.TempDir(), "phon.db")
-	raw, err := sql.Open("sqlite3", dbPath)
+	raw, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

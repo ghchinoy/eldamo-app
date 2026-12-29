@@ -53,7 +53,7 @@ jobs:
         id: check
         run: |
           set +e
-          OUTPUT="$(ELDAMO_DB_PATH=dist/eldamo.db go run -tags "sqlite_fts5" ./cmd/builder -check-update -exit-code 2>&1)"
+          OUTPUT="$(ELDAMO_DB_PATH=dist/eldamo.db go run ./cmd/builder -check-update -exit-code 2>&1)"
           EXIT_CODE=$?
           set -e
           echo "$OUTPUT"

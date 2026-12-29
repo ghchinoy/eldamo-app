@@ -194,8 +194,10 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 ### macOS Notarization Gotcha
 - The notarization ticket must be stapled to the **`.app` bundle itself** (`xcrun stapler staple "build/bin/Eldamo Desktop.app"`) **before** packaging into a DMG — not just stapled to the DMG. Stapling only the DMG leaves the extracted `.app` (once dragged to `/Applications`) without an embedded ticket, forcing Gatekeeper to verify online; any network hiccup then surfaces as a misleading "app is damaged" error instead of a clear offline-verification message.
 
-### Windows CGO Build Requirements
-- `windows-latest` GitHub Actions runners have no C compiler or SQLite headers by default. Building `sqlite-vec-go-bindings` requires installing MinGW-w64 (`choco install mingw`) AND separately downloading the SQLite amalgamation zip to get `sqlite3.h`, then pointing `CGO_CFLAGS` at it. See the `Install Windows Build Dependencies` step in `release.yml`.
+### SQLite & Vector Engine (Pure Go)
+- The app uses pure-Go `modernc.org/sqlite` + `modernc.org/sqlite/vec` (`sql.Open("sqlite", ...)`). FTS5 and `sqlite-vec` (`vec0`) are built in with zero CGO or `-tags sqlite_fts5` required.
+- Windows CI (`release.yml`) builds with `CGO_ENABLED=0` and only needs NSIS (`choco install nsis`) — no MinGW or SQLite amalgamation headers.
+- When passing SQLite URI query parameters like `?mode=ro` to `modernc.org/sqlite`, always use the `file:` URI prefix with forward slashes (`"file:" + filepath.ToSlash(path) + "?mode=ro"`).
 
 ### Eldamo Dataset Version Parsing
 - The upstream dataset's version lives in the **`<word-data version="X">`** root tag (e.g. `0.8.13`), not a hypothetical `<eldamo>` tag. `cmd/builder`'s `parseXML` and `checkDatasetUpdate` both parse this correctly now — don't reintroduce the old `<eldamo` search pattern.

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite/vec"
 )
 
 func TestGetWritableDBPath(t *testing.T) {
@@ -83,9 +83,8 @@ func TestL2DistanceToCosineSimilarity(t *testing.T) {
 
 func makeTestVectorDB(t *testing.T) *Database {
 	t.Helper()
-	sqlite_vec.Auto()
 	dbPath := filepath.Join(t.TempDir(), "test_eldamo.db")
-	raw, err := sql.Open("sqlite3", dbPath)
+	raw, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}

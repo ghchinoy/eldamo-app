@@ -5,15 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite/vec"
 )
 
 func createTestSeedDB(t *testing.T, model string, entries map[int64]string, withVectors bool) string {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "seed.db")
-	sqlite_vec.Auto()
-	db, err := sql.Open("sqlite3", dbPath)
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatalf("sql.Open(%q) failed: %v", dbPath, err)
 	}

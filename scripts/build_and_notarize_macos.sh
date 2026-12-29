@@ -30,7 +30,7 @@ if [ -z "$WAILS" ]; then
 fi
 
 WAILS_PLATFORM="${WAILS_PLATFORM:-darwin/universal}"
-BUILD_TAGS="${BUILD_TAGS:-sqlite_fts5}"
+BUILD_TAGS="${BUILD_TAGS:-}"
 SIGN_ID="${SIGN_ID:--}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-AC_NOTARY_PROFILE}"
 VERIFY_QUARANTINE="${VERIFY_QUARANTINE:-1}"
@@ -44,8 +44,13 @@ DMG_PATH="$REPO_ROOT/dist/Eldamo-macOS.dmg"
 TMP_WORK="$(mktemp -d /tmp/eldamo-macos-release.XXXXXX)"
 trap 'rm -rf "$TMP_WORK"' EXIT
 
-echo "==> Building Eldamo Desktop ($WAILS_PLATFORM, tags=$BUILD_TAGS)..."
-"$WAILS" build -platform "$WAILS_PLATFORM" -tags "$BUILD_TAGS"
+if [ -n "$BUILD_TAGS" ]; then
+  echo "==> Building Eldamo Desktop ($WAILS_PLATFORM, tags=$BUILD_TAGS)..."
+  "$WAILS" build -platform "$WAILS_PLATFORM" -tags "$BUILD_TAGS"
+else
+  echo "==> Building Eldamo Desktop ($WAILS_PLATFORM)..."
+  "$WAILS" build -platform "$WAILS_PLATFORM"
+fi
 
 echo "==> Validating rendered Info.plist..."
 plutil -lint "$PLIST_PATH"

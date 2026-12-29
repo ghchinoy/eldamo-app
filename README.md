@@ -141,7 +141,7 @@ Contributions are welcome!
 
 1. Read the [Developer Guide](docs/DEVELOPER_GUIDE.md) for architecture conventions and setup.
 2. Check unblocked tasks via `bd ready` (`bd` issue tracker).
-3. Run `make check` and `go test -race -tags "sqlite_fts5" ./...` before opening a pull request.
+3. Run `make check` and `go test -race ./...` before opening a pull request.
 
 ---
 

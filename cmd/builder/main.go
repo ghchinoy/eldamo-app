@@ -23,10 +23,10 @@ import (
 
 	"eldamo-app/internal/db"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
-	_ "github.com/mattn/go-sqlite3"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite/vec"
 )
 
 const (
@@ -99,8 +99,7 @@ func loadSeedEmbeddings(seedDBPath, wantModel string) (map[string][]float32, map
 		return seedVectors, prevDocs, "", nil
 	}
 
-	sqlite_vec.Auto()
-	seedDB, err := sql.Open("sqlite3", seedDBPath+"?mode=ro")
+	seedDB, err := sql.Open("sqlite", "file:"+filepath.ToSlash(seedDBPath)+"?mode=ro")
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("open seed database %q: %w", seedDBPath, err)
 	}
@@ -891,8 +890,7 @@ func checkDatasetUpdate(dbPath, upstreamURL string) (bool, error) {
 
 	if _, err := os.Stat(dbPath); err == nil {
 		dbExists = true
-		sqlite_vec.Auto()
-		db, err := sql.Open("sqlite3", dbPath+"?mode=ro")
+		db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(dbPath)+"?mode=ro")
 		if err != nil {
 			return false, fmt.Errorf("open active database %q: %w", dbPath, err)
 		}
@@ -1072,9 +1070,7 @@ func main() {
 	_ = os.MkdirAll(filepath.Dir(dbPath), 0755)
 	_ = os.Remove(tmpDBPath)
 
-	sqlite_vec.Auto()
-
-	db, err := sql.Open("sqlite3", tmpDBPath)
+	db, err := sql.Open("sqlite", tmpDBPath)
 	if err != nil {
 		fmt.Printf("Failed to open SQLite database: %v\n", err)
 		os.Exit(1)
