@@ -216,7 +216,7 @@ export class EldamoSidebar extends LitElement {
     return html`
       <lustrous-sidebar surface-tone="surface" @lustrous-change=${this.handleToggleCollapse}>
         <lustrous-sidebar-header
-          label="Eldamo"
+          label="Mithlond Reader"
           hide-logo
           collapse-label="Collapse Sidebar"
           expand-label="Expand Sidebar"

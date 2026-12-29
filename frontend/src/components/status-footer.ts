@@ -151,7 +151,7 @@ export class StatusFooter extends LitElement {
                     ${modeLabel}
                   </lustrous-button>
                   <lustrous-text variant="caption" muted>
-                    Eldamo App v${this.version || "0.3.2"}
+                    Mithlond Reader v${this.version || "0.3.2"}
                   </lustrous-text>
                 </lustrous-flex>
               </lustrous-flex>

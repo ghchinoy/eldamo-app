@@ -176,7 +176,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ### Native OS Menu (Wails v2)
 - Custom menu bar configured in `main.go` using `menu.NewMenu()`.
-- Top-level submenus: Application Menu ("Eldamo"), `menu.EditMenu()`, `menu.WindowMenu()`.
+- Top-level submenus: Application Menu ("Mithlond Reader"), `menu.EditMenu()`, `menu.WindowMenu()`.
 - Menu item clicks dispatch Go runtime events (`menu_open_about`, `menu_open_config`), which `api.ts` listens for to toggle Lit component modals.
 - Version string source of truth is defined in `internal/app/app.go` (`AppVersion = "1.0.0"`) and exposed via Wails `GetAppVersion()`.
 
@@ -192,7 +192,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - **Release asset filenames are a public contract.** `mithlond-web`'s download landing page (`~/projects/mithlond-web/public/apps/eldamo-desktop/index.html`) hardcodes the exact asset names `Eldamo-macOS.dmg`, `Eldamo-Windows-installer.exe`, `Eldamo-Linux.tar.gz`. If you rename release assets in `.github/workflows/release.yml`, you MUST update that page too, or its download buttons will silently 404.
 
 ### macOS Notarization Gotcha
-- The notarization ticket must be stapled to the **`.app` bundle itself** (`xcrun stapler staple "build/bin/Eldamo Desktop.app"`) **before** packaging into a DMG — not just stapled to the DMG. Stapling only the DMG leaves the extracted `.app` (once dragged to `/Applications`) without an embedded ticket, forcing Gatekeeper to verify online; any network hiccup then surfaces as a misleading "app is damaged" error instead of a clear offline-verification message.
+- The notarization ticket must be stapled to the **`.app` bundle itself** (`xcrun stapler staple "build/bin/Mithlond Reader for Eldamo.app"`) **before** packaging into a DMG — not just stapled to the DMG. Stapling only the DMG leaves the extracted `.app` (once dragged to `/Applications`) without an embedded ticket, forcing Gatekeeper to verify online; any network hiccup then surfaces as a misleading "app is damaged" error instead of a clear offline-verification message.
 
 ### SQLite & Vector Engine (Pure Go)
 - The app uses pure-Go `modernc.org/sqlite` + `modernc.org/sqlite/vec` (`sql.Open("sqlite", ...)`). FTS5 and `sqlite-vec` (`vec0`) are built in with zero CGO or `-tags sqlite_fts5` required.

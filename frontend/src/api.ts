@@ -669,7 +669,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       api_key_installed: false,
       history: [],
       recent_logs: [],
-      report: "Eldamo Desktop Diagnostics (Web Dev Mode)",
+      report: "Mithlond Reader for Eldamo Diagnostics (Web Dev Mode)",
     } as unknown as T;
   }
   if (cmd === "get_languages") {

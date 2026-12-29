@@ -226,7 +226,7 @@ export class EldamoSettingsView extends LitElement {
                   Theme Preference
                 </lustrous-text>
                 <lustrous-text variant="body-small" muted block>
-                  Choose the visual theme for Eldamo. Neutral Material 3 palette adapts seamlessly between light and dark modes.
+                  Choose the visual theme for Mithlond Reader. Neutral Material 3 palette adapts seamlessly between light and dark modes.
                 </lustrous-text>
 
                 <lustrous-flex align="center" gap="m" wrap="wrap">
@@ -435,7 +435,7 @@ export class EldamoSettingsView extends LitElement {
                 </lustrous-flex>
 
                 <lustrous-text variant="body-small" muted block>
-                  Eldamo is designed to work 100% offline without AI or accounts. Toggle optional AI features below depending on how you want to use the app.
+                  Mithlond Reader is designed to work 100% offline without AI or accounts. Toggle optional AI features below depending on how you want to use the app.
                 </lustrous-text>
 
                 <lustrous-grid columns="2" mobile-columns="1" gap="m">
@@ -507,7 +507,7 @@ export class EldamoSettingsView extends LitElement {
                   >
                     Google AI Studio
                   </lustrous-link>.
-                  Leaving this blank keeps Eldamo completely offline.
+                  Leaving this blank keeps Mithlond Reader completely offline.
                 </lustrous-text>
 
                 <lustrous-select

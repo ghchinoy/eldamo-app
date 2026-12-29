@@ -11,7 +11,7 @@ export default defineConfig({
   output: 'static',
   integrations: [
     starlight({
-      title: 'Eldamo Desktop',
+      title: 'Mithlond Reader for Eldamo',
       description:
         'An offline-first desktop lexicon and optional AI research companion for J.R.R. Tolkien’s constructed languages.',
       favicon: '/favicon.svg',
@@ -75,7 +75,7 @@ export default defineConfig({
       plugins: [
         starlightLlmsTxt({
           details:
-            'Eldamo Desktop is an offline-first macOS, Windows, and Linux lexicon app for Tolkien’s languages with optional Gemini semantic search and Lexicon Grounded AI. Built on Paul Strack’s Eldamo lexicon (https://eldamo.org/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).',
+            'Mithlond Reader for Eldamo is an independent offline-first macOS, Windows, and Linux lexicon app for Tolkien’s languages with optional Gemini semantic search and Lexicon Grounded AI. Built on Paul Strack’s Eldamo lexicon (https://eldamo.org/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).',
         }),
       ],
     }),

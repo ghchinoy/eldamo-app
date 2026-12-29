@@ -1,6 +1,6 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "Eldamo Desktop",
+  "name": "Mithlond Reader for Eldamo",
   "outputfilename": "Eldamo",
   "frontend:dir": "frontend",
   "frontend:install": "npm install",
@@ -13,7 +13,7 @@
   },
   "info": {
     "companyName": "Mithlond",
-    "productName": "Eldamo Desktop",
+    "productName": "Mithlond Reader for Eldamo",
     "productVersion": "0.3.2",
     "copyright": "Copyright © 2026 G. H. Chinoy. All rights reserved.",
     "comments": "Offline-first desktop lexicon and optional Lexicon Grounded AI assistant for J.R.R. Tolkien's constructed languages."

@@ -842,7 +842,7 @@ export class EldamoApp extends LitElement {
 
         <div class="main-column">
           <eldamo-header
-            .viewTitle=${viewTitleMap[this.viewMode] || "Eldamo"}
+            .viewTitle=${viewTitleMap[this.viewMode] || "Mithlond Reader"}
             .sidebarCollapsed=${this.sidebarCollapsed}
             .hasUnreadNotifications=${this.hasUnreadNotifications}
             @toggle-sidebar=${this.handleToggleSidebar}

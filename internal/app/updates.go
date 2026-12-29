@@ -109,7 +109,7 @@ func (a *App) CheckForUpdates() UpdateCheckResult {
 			return
 		}
 		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("User-Agent", "Eldamo-Desktop/"+AppVersion)
+		req.Header.Set("User-Agent", "Mithlond-Reader-for-Eldamo/"+AppVersion)
 
 		resp, err := client.Do(req)
 		if err != nil {
@@ -149,7 +149,7 @@ func (a *App) CheckForUpdates() UpdateCheckResult {
 			return
 		}
 		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", "Eldamo-Desktop/"+AppVersion)
+		req.Header.Set("User-Agent", "Mithlond-Reader-for-Eldamo/"+AppVersion)
 
 		resp, err := client.Do(req)
 		if err != nil {

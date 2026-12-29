@@ -258,7 +258,7 @@ func (a *App) ExportDiagnostics() (DiagnosticsBundle, error) {
 	}
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Eldamo Desktop Diagnostics\n")
+	fmt.Fprintf(&sb, "Mithlond Reader for Eldamo Diagnostics\n")
 	fmt.Fprintf(&sb, "==========================\n")
 	fmt.Fprintf(&sb, "App Version: %s (%s/%s)\n", bundle.AppVersion, bundle.OS, bundle.Arch)
 	fmt.Fprintf(&sb, "Generated:   %s\n", bundle.GeneratedAt)
@@ -338,7 +338,7 @@ func (a *App) Startup(ctx context.Context) {
 }
 
 func (a *App) Shutdown(ctx context.Context) {
-	a.logger().Info("shutting down Eldamo Desktop", "category", "system")
+	a.logger().Info("shutting down Mithlond Reader for Eldamo", "category", "system")
 	if a.assistantSession != nil {
 		a.assistantSession.Cancel()
 	}

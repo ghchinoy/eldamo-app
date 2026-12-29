@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        We'd love to hear how you use **Eldamo Desktop** — whether you're learning Quenya/Sindarin for the first time or doing deep etymological research!
+        We'd love to hear how you use **Mithlond Reader for Eldamo** — whether you're learning Quenya/Sindarin for the first time or doing deep etymological research!
 
   - type: checkboxes
     id: features
@@ -33,7 +33,7 @@ body:
   - type: dropdown
     id: mode
     attributes:
-      label: How do you primarily use Eldamo Desktop?
+      label: How do you primarily use Mithlond Reader for Eldamo?
       options:
         - 100% Offline (no AI)
         - Offline + Optional AI (with my own Gemini API key)

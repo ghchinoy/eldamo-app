@@ -3,16 +3,16 @@ title: Offline Mode & Privacy Model
 description: Understand exactly what runs locally on your machine, when network requests occur, and how API keys and logs are protected.
 ---
 
-Eldamo Desktop is engineered around a simple promise: **your dictionary should work without an internet connection, without an account, and without surveillance.**
+Mithlond Reader for Eldamo is engineered around a simple promise: **your dictionary should work without an internet connection, without an account, and without surveillance.**
 
 ## Zero telemetry
 
-- Eldamo Desktop includes **no analytics**, **no crash-reporting beacons**, **no account sign-in**, and **no third-party font or CDN requests** at runtime.
+- Mithlond Reader for Eldamo includes **no analytics**, **no crash-reporting beacons**, **no account sign-in**, and **no third-party font or CDN requests** at runtime.
 - Both the UI web fonts (Google Sans Flex / Code) and the Tengwar calligraphic fonts (Annatar, Eldamar, Parmaite) are bundled directly inside the desktop application.
 
 ## Exact network boundary
 
-Eldamo Desktop only contacts the network when **you explicitly trigger** one of these actions:
+Mithlond Reader only contacts the network when **you explicitly trigger** one of these actions:
 
 | User Action | Destination | Required? |
 |---|---|---|
@@ -22,7 +22,7 @@ Eldamo Desktop only contacts the network when **you explicitly trigger** one of 
 | Run **AI Semantic Search** with AI enabled + key saved | `generativelanguage.googleapis.com` (`gemini-embedding-2`) | Optional |
 | Ask **Lexicon Assistant** with AI enabled + key saved | `generativelanguage.googleapis.com` (your chosen Gemini model, default `gemini-helium`) | Optional |
 
-If you choose the **Offline / Non-AI Database** (`eldamo-db-fts.zip`) and toggle **Enable Optional AI Features** off in Settings, Eldamo Desktop operates **100% air-gapped**.
+If you choose the **Offline / Non-AI Database** (`eldamo-db-fts.zip`) and toggle **Enable Optional AI Features** off in Settings, Mithlond Reader operates **100% air-gapped**.
 
 ## Local file storage & secret redaction
 
@@ -32,8 +32,8 @@ If you choose the **Offline / Non-AI Database** (`eldamo-db-fts.zip`) and toggle
 
 ## Documentation website analytics
 
-While the **installed Eldamo Desktop application** contains **zero analytics or telemetry**, this public documentation website (`ghchinoy.github.io/eldamo-app`) uses optional **Google Analytics 4** (`G-4V5QY3GPR3`, with Google Signals and ad personalization disabled) to understand which guides and OS downloads are most helpful.
+While the **installed Mithlond Reader for Eldamo application** contains **zero analytics or telemetry**, this public documentation website (`ghchinoy.github.io/eldamo-app`) uses optional **Google Analytics 4** (`G-4V5QY3GPR3`, with Google Signals and ad personalization disabled) to understand which guides and OS downloads are most helpful.
 
 - **Browser privacy signals respected automatically:** If your browser sends **Global Privacy Control (GPC)** or **Do Not Track (DNT)**, the analytics script never loads.
 - **One-click opt-out:** Click **Opt out** in the footer of any documentation page to disable analytics persistently in `localStorage`, activate `ga-disable`, and clear `_ga` cookies immediately.
-- **In-app guide links:** When you explicitly click a **Read guide ↗** link inside Eldamo Desktop, the URL opened in your browser includes a non-personal campaign tag (`utm_source=eldamo-desktop`) so we can see which linguistics guides readers open most often. The desktop app itself never phones home.
+- **In-app guide links:** When you explicitly click a **Read guide ↗** link inside Mithlond Reader, the URL opened in your browser includes a non-personal campaign tag (`utm_source=eldamo-desktop`) so we can see which linguistics guides readers open most often. The desktop app itself never phones home.

@@ -8,7 +8,7 @@ const platforms = [
     subtitle: 'Signed & Apple-notarized Universal DMG (Apple Silicon & Intel, macOS 12+)',
     assetName: 'Eldamo-macOS.dmg',
     downloadUrl: `${RELEASES_BASE}/download/Eldamo-macOS.dmg`,
-    steps: 'Download the DMG, open it in Finder, and drag Eldamo Desktop into Applications.',
+    steps: 'Download the DMG, open it in Finder, and drag Mithlond Reader for Eldamo into Applications.',
     command: 'curl -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-macOS.dmg && hdiutil attach Eldamo-macOS.dmg',
   },
   {
@@ -17,7 +17,7 @@ const platforms = [
     subtitle: 'Native NSIS Installer (Windows 10 / 11 x64)',
     assetName: 'Eldamo-Windows-installer.exe',
     downloadUrl: `${RELEASES_BASE}/download/Eldamo-Windows-installer.exe`,
-    steps: 'Run the installer to install Eldamo Desktop cleanly with no administrator password required on future releases.',
+    steps: 'Run the installer to install Mithlond Reader for Eldamo cleanly with no administrator password required on future releases.',
     notice:
       'Unsigned open-source installer (MIT): if Windows Defender SmartScreen shows “Windows protected your PC”, click More info → Run anyway. Verify hashes anytime in SHA256SUMS.txt on GitHub Releases.',
     command: 'curl.exe -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-Windows-installer.exe',
@@ -85,7 +85,7 @@ const uid = Math.random().toString(36).slice(2, 8);
     >
       <div class="dl-header">
         <div>
-          <h3 class="dl-title">Eldamo Desktop for {p.label}</h3>
+          <h3 class="dl-title">Mithlond Reader for Eldamo ({p.label})</h3>
           <p class="dl-sub">{p.subtitle}</p>
         </div>
         <a class="dl-primary-btn" href={p.downloadUrl}>

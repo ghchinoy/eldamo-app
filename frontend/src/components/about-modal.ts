@@ -123,7 +123,7 @@ export class AboutModal extends LitElement {
         modal
         dismissible
         size="m"
-        heading="About Eldamo"
+        heading="About Mithlond Reader"
         .open=${this.open}
         primary-action="Close"
         secondary-action="Welcome Guide"
@@ -132,9 +132,9 @@ export class AboutModal extends LitElement {
       >
         <lustrous-flex direction="column" gap="l">
           <lustrous-flex align="center" gap="l">
-            <div class="logo-container" aria-hidden="true">E</div>
+            <div class="logo-container" aria-hidden="true">M</div>
             <lustrous-flex direction="column" gap="xs">
-              <lustrous-text class="app-title" variant="headline-small">Eldamo Lexicon Viewer</lustrous-text>
+              <lustrous-text class="app-title" variant="headline-small">Mithlond Reader for Eldamo</lustrous-text>
               <lustrous-badge>Version ${this.version || "0.3.2"}</lustrous-badge>
             </lustrous-flex>
           </lustrous-flex>
@@ -226,7 +226,7 @@ export class AboutModal extends LitElement {
                 `
               : html`
                   <lustrous-text variant="caption" muted block>
-                    Manual check only — Eldamo never phones home in the background.
+                    Manual check only — Mithlond Reader never phones home in the background.
                   </lustrous-text>
                 `}
           </div>
@@ -234,6 +234,7 @@ export class AboutModal extends LitElement {
           <lustrous-flex direction="column" gap="xs">
             <lustrous-text variant="body-small-emphasized">Credits</lustrous-text>
             <lustrous-text variant="body-small" muted block>
+              Mithlond Reader for Eldamo is an independent offline reader and is not affiliated with or endorsed by Paul Strack.
               Eldamo dataset (v${this.dbInfo?.dataset_version || "0.8.14"}) compiled and maintained by
               <strong>Paul Strack</strong> at
               <lustrous-link

@@ -47,7 +47,7 @@ func main() {
 		return
 	}
 
-	fmt.Printf("=== Eldamo App Version Bumper ===\n")
+	fmt.Printf("=== Mithlond Reader for Eldamo Version Bumper ===\n")
 	fmt.Printf("Bumping version: v%s → v%s\n\n", currentVersion, targetVersion)
 
 	targets := []FileReplacement{
@@ -88,8 +88,8 @@ func main() {
 		},
 		{
 			Path:    "frontend/src/components/status-footer.ts",
-			Regex:   regexp.MustCompile(`Eldamo App v\$\{this\.version \|\| "` + regexp.QuoteMeta(currentVersion) + `"}`),
-			ReplFmt: `Eldamo App v${this.version || "` + targetVersion + `"}`,
+			Regex:   regexp.MustCompile(`Mithlond Reader v\$\{this\.version \|\| "` + regexp.QuoteMeta(currentVersion) + `"}`),
+			ReplFmt: `Mithlond Reader v${this.version || "` + targetVersion + `"}`,
 		},
 	}
 

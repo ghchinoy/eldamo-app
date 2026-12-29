@@ -21,8 +21,8 @@ func main() {
 	application := app.NewApp()
 
 	appMenu := menu.NewMenu()
-	subAppMenu := appMenu.AddSubmenu("Eldamo")
-	subAppMenu.AddText("About Eldamo", nil, func(_ *menu.CallbackData) {
+	subAppMenu := appMenu.AddSubmenu("Mithlond Reader")
+	subAppMenu.AddText("About Mithlond Reader", nil, func(_ *menu.CallbackData) {
 		application.NotifyOpenAbout()
 	})
 	subAppMenu.AddSeparator()
@@ -33,7 +33,7 @@ func main() {
 		application.NotifyOpenNotifications()
 	})
 	subAppMenu.AddSeparator()
-	subAppMenu.AddText("Quit Eldamo", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
+	subAppMenu.AddText("Quit Mithlond Reader", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
 		application.Quit()
 	})
 
@@ -41,7 +41,7 @@ func main() {
 	appMenu.Append(menu.WindowMenu())
 
 	err := wails.Run(&options.App{
-		Title:    "Eldamo - Elvish Lexicon",
+		Title:    "Mithlond Reader for Eldamo",
 		Width:    1200,
 		Height:   800,
 		Menu:     appMenu,

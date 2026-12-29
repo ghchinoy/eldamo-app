@@ -1,8 +1,8 @@
-# Eldamo App
+# Mithlond Reader for Eldamo
 
-An offline-first desktop lexicon and optional AI research companion for J.R.R. Tolkien's constructed languages — covering 35,994+ entries across Quenya, Sindarin, Primitive Elvish, Adûnaic, Khuzdul, and 43 other dialects.
+An independent offline-first desktop lexicon reader and optional AI research companion for J.R.R. Tolkien's constructed languages — built on [Paul Strack's Eldamo lexicon](https://eldamo.org/) (CC BY 4.0) covering 35,944+ entries across Quenya, Sindarin, Primitive Elvish, Adûnaic, Khuzdul, and 43 other dialects.
 
-![Eldamo Desktop App Screenshot](docs/assets/app_main.webp)
+![Mithlond Reader for Eldamo Screenshot](docs/assets/app_main.webp)
 
 ---
 
@@ -25,7 +25,7 @@ An offline-first desktop lexicon and optional AI research companion for J.R.R. T
 Download the latest native desktop installer for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest):
 
 ```bash
-# macOS (Universal: Apple Silicon & Intel, macOS 12+): Mount the signed & notarized DMG and drag Eldamo Desktop to /Applications
+# macOS (Universal: Apple Silicon & Intel, macOS 12+): Mount the signed & notarized DMG and drag Mithlond Reader for Eldamo to /Applications
 hdiutil attach Eldamo-macOS.dmg
 
 # Windows: Run Eldamo-Windows-installer.exe
@@ -66,7 +66,7 @@ words related to radiance or morning light
 
 ## Offline-First, AI-Optional Design
 
-Eldamo Desktop is built around a strict boundary between **core offline linguistic tools** and **opt-in online AI features**:
+Mithlond Reader for Eldamo is built around a strict boundary between **core offline linguistic tools** and **opt-in online AI features**:
 
 - **100% Offline Core (No Account, No Key, No Network):** Exact full-text search (`FTS5`), A–Z browsing, semantic domain taxonomy, bibliographic source concordance, grouped manuscript attestations, etymological derivations/cognates, and Glaemscribe Tengwar rendering all execute locally on disk.
 - **Explicit AI Opt-In:** Toggle AI features on or off in **Settings → AI & API Key**. Add your own Google AI Studio Gemini API key only if you want:
@@ -149,4 +149,4 @@ Contributions are welcome!
 
 - **Eldamo Dataset**: Compiled and maintained by **Paul Strack** at [Eldamo.org](https://eldamo.org).
 - **Glaemscribe Engine**: Created by **Benjamin Babut** ([Talagan](https://github.com/BenTalagan/glaemscribe)) under the AGPLv3 license.
-- **License**: Eldamo App source code is licensed under the **[MIT License](LICENSE)**.
+- **License**: Mithlond Reader for Eldamo source code is licensed under the **[MIT License](LICENSE)** (independent project, not affiliated with or endorsed by Paul Strack).

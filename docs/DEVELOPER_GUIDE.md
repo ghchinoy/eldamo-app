@@ -1,6 +1,6 @@
-# Eldamo App — Developer & Contributor Guide
+# Mithlond Reader for Eldamo — Developer & Contributor Guide
 
-Welcome to the developer documentation for **Eldamo App**, an offline-first cross-platform desktop lexicon viewer and optional semantic search engine for J.R.R. Tolkien's constructed languages.
+Welcome to the developer documentation for **Mithlond Reader for Eldamo** (`eldamo-app`), an independent offline-first cross-platform desktop lexicon viewer and optional semantic search engine for J.R.R. Tolkien's constructed languages.
 
 ---
 
@@ -49,7 +49,7 @@ The desktop backend uses **Wails v2** (`v2.17.4`) to bind Go methods in `interna
 
 ## 2. Component Architecture & Event Flow
 
-Eldamo App uses **Lit 3** Web Components styled with **`@ghchinoy/lustrous-lit`** arranged in a flex app shell (`<lustrous-sidebar>` | scrollable main workspace | docked `<lustrous-side-panel>` rail).
+Mithlond Reader for Eldamo uses **Lit 3** Web Components styled with **`@ghchinoy/lustrous-lit`** arranged in a flex app shell (`<lustrous-sidebar>` | scrollable main workspace | docked `<lustrous-side-panel>` rail).
 
 ![Component Hierarchy Diagram](component_hierarchy.webp)
 

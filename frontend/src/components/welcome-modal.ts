@@ -119,7 +119,7 @@ export class WelcomeModal extends LitElement {
         modal
         dismissible
         size="l"
-        heading="Welcome to Eldamo"
+        heading="Welcome to Mithlond Reader"
         .open=${this.open}
         primary-action="Get Started"
         @lustrous-action=${this.handleClose}
@@ -127,9 +127,9 @@ export class WelcomeModal extends LitElement {
       >
         <lustrous-flex direction="column" gap="l">
           <lustrous-flex align="center" gap="l">
-            <div class="logo-badge" aria-hidden="true">E</div>
+            <div class="logo-badge" aria-hidden="true">M</div>
             <lustrous-flex direction="column" gap="xs">
-              <lustrous-text class="tier-title" variant="headline-small">Eldamo Lexicon</lustrous-text>
+              <lustrous-text class="tier-title" variant="headline-small">Mithlond Reader for Eldamo</lustrous-text>
               <lustrous-text variant="body-small" muted>
                 Offline Tolkien Elvish Dictionary &amp; Optional AI Tools
               </lustrous-text>
@@ -137,7 +137,7 @@ export class WelcomeModal extends LitElement {
           </lustrous-flex>
 
           <lustrous-text variant="body-small" block>
-            Eldamo is a desktop lexicon for J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Primitive Elvish, Adûnaic, and 44 other varieties). Core dictionary tools run 100% offline with zero AI or accounts required.
+            Mithlond Reader for Eldamo is an independent desktop lexicon reader for J.R.R. Tolkien's constructed languages (Quenya, Sindarin, Primitive Elvish, Adûnaic, and 44 other varieties), built on Paul Strack's Eldamo dataset. Core dictionary tools run 100% offline with zero AI or accounts required.
           </lustrous-text>
 
           <lustrous-grid columns="2" mobile-columns="1" gap="m">

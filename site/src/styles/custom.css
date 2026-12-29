@@ -1,5 +1,5 @@
 /*
- * Eldamo Desktop Starlight Theme
+ * Mithlond Reader for Eldamo Starlight Theme
  * Inspired by elephant-goldfish-model's calm editorial layout and neutral canvas,
  * paired with Eldamo's Lustrous cobalt-blue and parchment-gold accents.
  */
@@ -45,6 +45,12 @@
   --eldamo-gold-soft: rgba(138, 99, 24, 0.09);
   --eldamo-surface-card: #f8f9fa;
   --eldamo-border: #dadce0;
+}
+
+/* Keep full navbar title legible without crowding mobile search/menu controls */
+.site-title {
+  font-size: clamp(0.95rem, 2.8vw, var(--sl-text-h4));
+  line-height: 1.2;
 }
 
 /* Editorial typography & calm surfaces */

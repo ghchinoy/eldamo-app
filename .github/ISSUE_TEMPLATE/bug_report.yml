@@ -1,12 +1,12 @@
 name: Bug Report
-description: Report a crash, broken feature, install issue, or unexpected behavior in Eldamo Desktop
+description: Report a crash, broken feature, install issue, or unexpected behavior in Mithlond Reader for Eldamo
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping improve **Eldamo Desktop**! If you're reporting a typo or gloss correction in the Elvish lexicon entries themselves, please report it upstream to Paul Strack at [eldamo.org](https://eldamo.org/).
+        Thanks for helping improve **Mithlond Reader for Eldamo**! If you're reporting a typo or gloss correction in the Elvish lexicon entries themselves, please report it upstream to Paul Strack at [eldamo.org](https://eldamo.org/).
 
   - type: dropdown
     id: os
@@ -23,8 +23,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Eldamo Desktop Version
-      description: Found in Eldamo → About Eldamo (or bottom-left status bar).
+      label: App Version
+      description: Found in Mithlond Reader → About Mithlond Reader (or bottom-right status bar).
       placeholder: "e.g., v0.3.1"
     validations:
       required: true
@@ -41,5 +41,5 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics Report (Optional — API keys are auto-redacted)
-      description: Open the bell icon (⌘⇧L / Ctrl+Shift+L) in Eldamo Desktop and click **Copy Diagnostics**, then paste here.
+      description: Open the bell icon (⌘⇧L / Ctrl+Shift+L) in Mithlond Reader and click **Copy Diagnostics**, then paste here.
       render: text

@@ -24,7 +24,7 @@ export interface ChatMessage {
 }
 
 const WELCOME_GREETING =
-  "Mae govannen! I am the Eldamo Lexicon Assistant. Ask me anything about Tolkien's Elvish languages, words, roots, or etymologies.";
+  "Mae govannen! I am the Lexicon Assistant, grounded in Paul Strack's Eldamo dataset. Ask me anything about Tolkien's Elvish languages, words, roots, or etymologies.";
 
 function makeWelcomeMessage(): ChatMessage {
   return {
@@ -450,7 +450,7 @@ export class EldamoChatBar extends LitElement {
         <div class="chat-header">
           <lustrous-flex align="center" justify="space-between" gap="m" wrap="wrap">
             <lustrous-text class="chat-title" variant="headline-small" heading="2">
-              Eldamo Lexicon Assistant
+              Lexicon Assistant
             </lustrous-text>
             <lustrous-flex align="center" gap="s">
               <lustrous-badge tone=${this.hasApiKey ? "positive" : "default"}>
@@ -556,7 +556,7 @@ export class EldamoChatBar extends LitElement {
         <div class="composer-area">
           <lustrous-text-area
             class="composer-input"
-            aria-label="Ask the Eldamo Lexicon Assistant"
+            aria-label="Ask the Lexicon Assistant"
             placeholder="Ask a question about Elvish words, grammar, roots, or etymologies..."
             rows="1"
             max-rows="5"

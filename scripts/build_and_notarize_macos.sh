@@ -35,7 +35,7 @@ SIGN_ID="${SIGN_ID:--}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-AC_NOTARY_PROFILE}"
 VERIFY_QUARANTINE="${VERIFY_QUARANTINE:-1}"
 
-APP_PATH="$REPO_ROOT/build/bin/Eldamo Desktop.app"
+APP_PATH="$REPO_ROOT/build/bin/Mithlond Reader for Eldamo.app"
 BIN_PATH="$APP_PATH/Contents/MacOS/Eldamo"
 PLIST_PATH="$APP_PATH/Contents/Info.plist"
 ENTITLEMENTS="$REPO_ROOT/build/darwin/app.entitlements"
@@ -45,10 +45,10 @@ TMP_WORK="$(mktemp -d /tmp/eldamo-macos-release.XXXXXX)"
 trap 'rm -rf "$TMP_WORK"' EXIT
 
 if [ -n "$BUILD_TAGS" ]; then
-  echo "==> Building Eldamo Desktop ($WAILS_PLATFORM, tags=$BUILD_TAGS)..."
+  echo "==> Building Mithlond Reader for Eldamo ($WAILS_PLATFORM, tags=$BUILD_TAGS)..."
   "$WAILS" build -platform "$WAILS_PLATFORM" -tags "$BUILD_TAGS"
 else
-  echo "==> Building Eldamo Desktop ($WAILS_PLATFORM)..."
+  echo "==> Building Mithlond Reader for Eldamo ($WAILS_PLATFORM)..."
   "$WAILS" build -platform "$WAILS_PLATFORM"
 fi
 
@@ -139,13 +139,13 @@ mkdir -p "$REPO_ROOT/dist"
 rm -f "$DMG_PATH"
 if command -v create-dmg >/dev/null 2>&1; then
   create-dmg \
-    --volname "Eldamo Installer" \
+    --volname "Mithlond Reader for Eldamo" \
     --volicon "$REPO_ROOT/build/appicon.png" \
     --window-pos 200 120 \
     --window-size 600 400 \
     --icon-size 100 \
-    --icon "Eldamo Desktop.app" 175 120 \
-    --hide-extension "Eldamo Desktop.app" \
+    --icon "Mithlond Reader for Eldamo.app" 175 120 \
+    --hide-extension "Mithlond Reader for Eldamo.app" \
     --app-drop-link 425 120 \
     "$DMG_PATH" \
     "$APP_PATH"
@@ -153,9 +153,9 @@ else
   echo "    create-dmg not found; falling back to hdiutil UDZO layout..."
   DMG_STAGE="$TMP_WORK/dmg-stage"
   mkdir -p "$DMG_STAGE"
-  cp -R "$APP_PATH" "$DMG_STAGE/Eldamo Desktop.app"
+  cp -R "$APP_PATH" "$DMG_STAGE/Mithlond Reader for Eldamo.app"
   ln -s /Applications "$DMG_STAGE/Applications"
-  hdiutil create -volname "Eldamo Installer" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+  hdiutil create -volname "Mithlond Reader for Eldamo" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
 fi
 
 echo "==> Signing, notarizing & stapling DMG..."
@@ -171,10 +171,10 @@ if [ "$VERIFY_QUARANTINE" = "1" ]; then
   echo "==> Simulating Gatekeeper quarantine check on extracted .app..."
   QUAR_DIR="$TMP_WORK/quarantine-test"
   mkdir -p "$QUAR_DIR"
-  cp -R "$APP_PATH" "$QUAR_DIR/Eldamo Desktop.app"
-  xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$QUAR_DIR/Eldamo Desktop.app"
-  xcrun stapler validate "$QUAR_DIR/Eldamo Desktop.app"
-  spctl --assess --type execute --verbose=4 "$QUAR_DIR/Eldamo Desktop.app"
+  cp -R "$APP_PATH" "$QUAR_DIR/Mithlond Reader for Eldamo.app"
+  xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$QUAR_DIR/Mithlond Reader for Eldamo.app"
+  xcrun stapler validate "$QUAR_DIR/Mithlond Reader for Eldamo.app"
+  spctl --assess --type execute --verbose=4 "$QUAR_DIR/Mithlond Reader for Eldamo.app"
   echo "    ✓ Quarantined .app accepted by Gatekeeper"
 fi
 
