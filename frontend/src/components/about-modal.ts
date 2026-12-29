@@ -234,8 +234,7 @@ export class AboutModal extends LitElement {
           <lustrous-flex direction="column" gap="xs">
             <lustrous-text variant="body-small-emphasized">Credits</lustrous-text>
             <lustrous-text variant="body-small" muted block>
-              Mithlond Reader for Eldamo is an independent offline reader and is not affiliated with or endorsed by Paul Strack.
-              Eldamo dataset (v${this.dbInfo?.dataset_version || "0.8.14"}) compiled and maintained by
+              Built with gratitude on the Eldamo dataset (v${this.dbInfo?.dataset_version || "0.8.14"}), compiled and maintained by
               <strong>Paul Strack</strong> at
               <lustrous-link
                 href="https://eldamo.org"
@@ -247,7 +246,8 @@ export class AboutModal extends LitElement {
                 }}
               >
                 Eldamo.org
-              </lustrous-link>.
+              </lustrous-link>
+              (CC BY 4.0).
               Tengwar script rendering powered by <strong>Glaemscribe</strong> (Benjamin Babut, AGPLv3).
             </lustrous-text>
             <lustrous-text variant="caption" muted block>

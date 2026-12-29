@@ -147,6 +147,6 @@ Contributions are welcome!
 
 ## Credits & License
 
-- **Eldamo Dataset**: Compiled and maintained by **Paul Strack** at [Eldamo.org](https://eldamo.org).
+- **Eldamo Dataset**: Compiled and maintained by **Paul Strack** at [Eldamo.org](https://eldamo.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) — Mithlond Reader for Eldamo is an independent offline companion built with gratitude on his scholarship.
 - **Glaemscribe Engine**: Created by **Benjamin Babut** ([Talagan](https://github.com/BenTalagan/glaemscribe)) under the AGPLv3 license.
-- **License**: Mithlond Reader for Eldamo source code is licensed under the **[MIT License](LICENSE)** (independent project, not affiliated with or endorsed by Paul Strack).
+- **License**: Mithlond Reader for Eldamo source code is licensed under the **[MIT License](LICENSE)**.
