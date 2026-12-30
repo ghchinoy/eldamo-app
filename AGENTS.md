@@ -188,11 +188,17 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ### Release & Version Management
 - **Never hand-edit version strings.** The version appears in 7 files/9 occurrences (`internal/app/app.go`, `wails.json`, `frontend/package.json`, `frontend/src/api.ts`, `frontend/src/components/about-modal.ts` x2, `frontend/src/components/status-footer.ts` x2, `build/windows/msix/AppxManifest.xml`). Always use `make bump-version VERSION=0.x.x` (built via `cmd/bumpversion`), which updates all of them atomically and validates consistency.
-- Full release process is documented in `docs/DEVELOPER_GUIDE.md` §6 — follow it exactly (bump → check → tag → push → CI builds → `make sync-db` → upload DB archives + `dataset-manifest.json`).
+- Full release process is documented in `docs/DEVELOPER_GUIDE.md` §6 — follow it exactly (bump → changelog → check → tag → push → CI builds GitHub Releases + MSIX artifact → upload MSIX to Microsoft Partner Center `9P1261DZB278`).
 - **Release asset filenames are a public contract.** `mithlond-web`'s download landing page (`~/projects/mithlond-web/public/apps/eldamo-desktop/index.html`) hardcodes the exact asset names `Eldamo-macOS.dmg`, `Eldamo-Windows-installer.exe`, `Eldamo-Linux.tar.gz`. If you rename release assets in `.github/workflows/release.yml`, you MUST update that page too, or its download buttons will silently 404.
 
 ### macOS Notarization Gotcha
 - The notarization ticket must be stapled to the **`.app` bundle itself** (`xcrun stapler staple "build/bin/Mithlond Reader for Eldamo.app"`) **before** packaging into a DMG — not just stapled to the DMG. Stapling only the DMG leaves the extracted `.app` (once dragged to `/Applications`) without an embedded ticket, forcing Gatekeeper to verify online; any network hiccup then surfaces as a misleading "app is damaged" error instead of a clear offline-verification message.
+
+### Windows Microsoft Store (MSIX)
+- **Live Store Identity:** Product ID `9P1261DZB278` (`https://apps.microsoft.com/detail/9P1261DZB278`, `winget install 9P1261DZB278`), Package Identity `BespokeLabs.MithlondReaderforEldamo`, Publisher `CN=53FF8034-B804-493E-B686-A597566B542D` (`Bespoke Labs`).
+- **4-Part Version Contract:** `build/windows/msix/AppxManifest.xml` MUST always end in `.0` (`X.Y.Z.0` — Partner Center reserves the 4th segment). `make bump-version` updates it automatically.
+- **Keep MSIX as a Workflow Artifact, Not a Public Release Asset:** `.github/workflows/build-windows-msix.yml` builds an unsigned `MithlondReaderForEldamo-x64.msix` via `MakeAppx.exe` and uploads it as a GitHub Actions artifact for Partner Center (where Microsoft signs it). Do not attach the unsigned `.msix` to public GitHub Releases, as Windows blocks double-click sideloading of unsigned MSIX packages.
+- **Icon Asset Naming:** Keep exact base filenames (`StoreLogo.png`, `Square44x44Logo.png`, `Square150x150Logo.png`) in `build/windows/msix/Assets/` so `MakeAppx.exe` packs cleanly without needing `makepri.exe` PRI generation.
 
 ### SQLite & Vector Engine (Pure Go)
 - The app uses pure-Go `modernc.org/sqlite` + `modernc.org/sqlite/vec` (`sql.Open("sqlite", ...)`). FTS5 and `sqlite-vec` (`vec0`) are built in with zero CGO or `-tags sqlite_fts5` required.

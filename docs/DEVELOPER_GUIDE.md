@@ -167,37 +167,48 @@ make build-app
 
 ## 6. Release & Packaging Process
 
-Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and upstream dataset drift is monitored weekly by `.github/workflows/check-upstream-dataset.yml`.
+Releases are automated via GitHub Actions (`.github/workflows/release.yml` for GitHub Releases and `.github/workflows/build-windows-msix.yml` for Microsoft Store MSIX packaging), and upstream dataset drift is monitored weekly by `.github/workflows/check-upstream-dataset.yml`.
 
 ### How to Release a New App Version
 
-1. **Bump version across all 6 files / 8 occurrences** (`app.go`, `wails.json`, `package.json`, `api.ts`, `about-modal.ts`, `status-footer.ts` — never hand-edit version strings):
+1. **Bump version across all 7 files / 9 occurrences** (`app.go`, `wails.json`, `package.json`, `api.ts`, `about-modal.ts`, `status-footer.ts`, `build/windows/msix/AppxManifest.xml` — never hand-edit version strings):
    ```bash
-   make bump-version VERSION=0.2.0
+   make bump-version VERSION=0.3.5
    ```
 
-2. **Verify builds & tests**:
+2. **Update `CHANGELOG.md` and verify builds & tests**:
    ```bash
    make check
    go test -race ./...
+   golangci-lint run ./...
    ```
 
 3. **Commit version bump & tag release**:
    ```bash
-   git add internal/app/app.go wails.json frontend/package.json frontend/src/api.ts frontend/src/components/about-modal.ts frontend/src/components/status-footer.ts
-   git commit -m "chore: bump version to v0.2.0"
-   git tag -a v0.2.0 -m "v0.2.0 release"
+   git add CHANGELOG.md internal/app/app.go wails.json frontend/package.json frontend/src/api.ts frontend/src/components/about-modal.ts frontend/src/components/status-footer.ts build/windows/msix/AppxManifest.xml
+   git commit -m "chore: bump version to v0.3.5"
+   git tag -a v0.3.5 -m "v0.3.5 release"
    git push origin main
-   git push origin v0.2.0
+   git push origin v0.3.5
    ```
 
-4. **Automated Cross-Platform Binaries & Dataset Carry-Forward**:
-   GitHub Actions compiles, packages, and attaches native installers, generates `SHA256SUMS.txt`, and carries forward `eldamo-db.zip` and `eldamo-db-fts.zip` from the rolling `dataset-latest` release:
-   - **macOS**: `Eldamo-macOS.dmg` (Universal `x86_64` + `arm64`, inside-out Developer ID signed with `--timestamp` + `build/darwin/app.entitlements`, Apple notarized, stapled to `.app` before DMG packaging, and verified with `lipo`, `otool -L`, `codesign --verify`, `stapler validate`, and `spctl --assess`)
-   - **Windows**: `Eldamo-Windows-installer.exe` (Per-user NSIS installer via `-installscope user`, 100% pure-Go `CGO_ENABLED=0` via `modernc.org/sqlite` + `/vec`)
-   - **Linux**: `Eldamo-Linux.tar.gz` (GTK3 / WebKit2 package)
+4. **Automated Cross-Platform Binaries, MSIX Artifact & Dataset Carry-Forward**:
+   Pushing `v*.*.*` triggers two workflows in parallel:
+   - **`.github/workflows/release.yml`** compiles, packages, and attaches native installers to GitHub Releases, generates `SHA256SUMS.txt`, and carries forward `eldamo-db.zip` and `eldamo-db-fts.zip` from `dataset-latest`:
+     - **macOS**: `Eldamo-macOS.dmg` (Universal `x86_64` + `arm64`, inside-out Developer ID signed with `--timestamp` + `build/darwin/app.entitlements`, Apple notarized, stapled to `Mithlond Reader for Eldamo.app` before DMG packaging, and verified with `lipo`, `otool -L`, `codesign --verify`, `stapler validate`, and `spctl --assess`)
+     - **Windows (Direct Fallback)**: `Eldamo-Windows-installer.exe` (Per-user NSIS installer via `-installscope user`, 100% pure-Go `CGO_ENABLED=0` via `modernc.org/sqlite` + `/vec`)
+     - **Linux**: `Eldamo-Linux.tar.gz` (GTK3 / WebKit2 package)
+   - **`.github/workflows/build-windows-msix.yml`** compiles `Eldamo.exe` (`CGO_ENABLED=0`), packs `MithlondReaderForEldamo-x64.msix` using `MakeAppx.exe` from `build/windows/msix/`, and saves it as a **GitHub Actions workflow artifact** (`MithlondReaderForEldamo-x64-msix`, kept off public GitHub Releases because unsigned `.msix` packages cannot be double-click installed until Microsoft signs them in the Store).
 
-5. **Local macOS Signing, Notarization & Fallback Release (`make release-macos`)**:
+5. **Publish Update to Microsoft Store (`9P1261DZB278`)**:
+   ```bash
+   # Find the latest build-windows-msix.yml run ID and download the MSIX artifact
+   gh run list --workflow="build-windows-msix.yml" --limit 3
+   gh run download <RUN_ID> -n MithlondReaderForEldamo-x64-msix --dir dist
+   ```
+   Open [Partner Center (`9P1261DZB278`)](https://partner.microsoft.com/en-us/dashboard/products/9P1261DZB278/overview) → **Update** → upload `dist/MithlondReaderForEldamo-x64.msix` → paste *"What's new"* → **Submit**. Microsoft re-signs the package and pushes automatic updates to Microsoft Store and `winget install 9P1261DZB278` users. *(Can also be triggered manually anytime via `gh workflow run build-windows-msix.yml --ref main`.)*
+
+6. **Local macOS Signing, Notarization & Fallback Release (`make release-macos`)**:
    To test signing/entitlements locally or produce `dist/Eldamo-macOS.dmg` if GitHub Actions macOS runners hit queue capacity timeouts:
    ```bash
    # Fast local ad-hoc verification (universal build + Info.plist + lipo + otool + codesign)
@@ -205,11 +216,11 @@ Releases are automated via GitHub Actions (`.github/workflows/release.yml`), and
 
    # Full local Developer ID signing, notarization, DMG, and com.apple.quarantine Gatekeeper test
    # (Requires one-time: xcrun notarytool store-credentials "AC_NOTARY_PROFILE" ...)
-   make release-macos
-   gh release upload v0.2.1 dist/Eldamo-macOS.dmg --clobber
+   MACOS_SIGN_ID=45F90CC4B7730DB802D7B10C8106B6BADC94B8DD make release-macos
+   gh release upload v0.3.5 dist/Eldamo-macOS.dmg --clobber
    ```
 
-6. **Publish a Dataset Update (independent of app releases)**:
+7. **Publish a Dataset Update (independent of app releases)**:
    ```bash
    make fetch-db          # ensure local dist/eldamo.db seeds incremental vectors
    make fetch-xml         # download latest upstream eldamo-data.xml
