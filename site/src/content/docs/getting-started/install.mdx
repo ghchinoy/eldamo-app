@@ -17,9 +17,8 @@ Mithlond Reader for Eldamo ships as a lightweight native desktop app for **macOS
 - Drag **Mithlond Reader for Eldamo** into your `/Applications` folder before launching so updates and settings persist cleanly.
 
 ### Windows
-- Run `Eldamo-Windows-installer.exe` to install via the native NSIS wizard (per-user install into `%LocalAppData%`, no administrator elevation required).
-- Because the Windows binary is an unsigned MIT open-source build, Windows Defender SmartScreen will show *"Windows protected your PC"*. Select **More info** → **Run anyway** if you downloaded directly from the official [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest) page.
-- You can optionally verify installer integrity against `SHA256SUMS.txt` attached to each GitHub Release (`certutil -hashfile Eldamo-Windows-installer.exe SHA256`).
+- **Microsoft Store (Recommended):** Install directly from the **[Microsoft Store (`9P1261DZB278`)](https://apps.microsoft.com/detail/9P1261DZB278)** or run `winget install 9P1261DZB278` in PowerShell / Terminal. The Store MSIX package is signed by Microsoft (zero SmartScreen warnings) and updates automatically.
+- **Standalone NSIS Installer (Optional Direct Download):** Prefer installing outside the Store? Download `Eldamo-Windows-installer.exe` from [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest) (per-user install into `%LocalAppData%`, no administrator elevation required). Because the standalone `.exe` is an unsigned MIT build, Windows Defender SmartScreen will show *"Windows protected your PC"* — select **More info** → **Run anyway**, and optionally verify its SHA-256 digest against `SHA256SUMS.txt` (`certutil -hashfile Eldamo-Windows-installer.exe SHA256`).
 - Requires the standard Windows WebView2 runtime (preinstalled on Windows 11 and current Windows 10).
 
 ### Linux

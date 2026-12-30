@@ -1,5 +1,6 @@
 ---
 const RELEASES_BASE = 'https://github.com/ghchinoy/eldamo-app/releases/latest';
+const MS_STORE_URL = 'https://apps.microsoft.com/detail/9P1261DZB278';
 
 const platforms = [
   {
@@ -7,27 +8,33 @@ const platforms = [
     label: 'macOS',
     subtitle: 'Signed & Apple-notarized Universal DMG (Apple Silicon & Intel, macOS 12+)',
     assetName: 'Eldamo-macOS.dmg',
+    ctaLabel: 'Download Eldamo-macOS.dmg',
     downloadUrl: `${RELEASES_BASE}/download/Eldamo-macOS.dmg`,
+    external: false,
     steps: 'Download the DMG, open it in Finder, and drag Mithlond Reader for Eldamo into Applications.',
     command: 'curl -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-macOS.dmg && hdiutil attach Eldamo-macOS.dmg',
   },
   {
     id: 'windows',
     label: 'Windows',
-    subtitle: 'Native NSIS Installer (Windows 10 / 11 x64)',
-    assetName: 'Eldamo-Windows-installer.exe',
-    downloadUrl: `${RELEASES_BASE}/download/Eldamo-Windows-installer.exe`,
-    steps: 'Run the installer to install Mithlond Reader for Eldamo cleanly with no administrator password required on future releases.',
-    notice:
-      'Unsigned open-source installer (MIT): if Windows Defender SmartScreen shows “Windows protected your PC”, click More info → Run anyway. Verify hashes anytime in SHA256SUMS.txt on GitHub Releases.',
-    command: 'curl.exe -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-Windows-installer.exe',
+    subtitle: 'Microsoft Store Signed MSIX (zero SmartScreen warnings, auto-updates — Windows 10 / 11 x64)',
+    assetName: 'Microsoft Store',
+    ctaLabel: 'Get from Microsoft Store ↗',
+    downloadUrl: MS_STORE_URL,
+    external: true,
+    steps: 'Recommended: install the Microsoft-signed package from the Microsoft Store or via winget below.',
+    fallbackUrl: `${RELEASES_BASE}/download/Eldamo-Windows-installer.exe`,
+    fallbackLabel: 'Eldamo-Windows-installer.exe',
+    command: 'winget install 9P1261DZB278',
   },
   {
     id: 'linux',
     label: 'Linux',
     subtitle: 'GTK3 / WebKit2 Desktop Archive (x86_64)',
     assetName: 'Eldamo-Linux.tar.gz',
+    ctaLabel: 'Download Eldamo-Linux.tar.gz',
     downloadUrl: `${RELEASES_BASE}/download/Eldamo-Linux.tar.gz`,
+    external: false,
     steps: 'Extract the archive and run the Eldamo binary directly.',
     command: 'curl -LO https://github.com/ghchinoy/eldamo-app/releases/latest/download/Eldamo-Linux.tar.gz && tar -xzf Eldamo-Linux.tar.gz && ./Eldamo',
   },
@@ -88,16 +95,23 @@ const uid = Math.random().toString(36).slice(2, 8);
           <h3 class="dl-title">Mithlond Reader for Eldamo ({p.label})</h3>
           <p class="dl-sub">{p.subtitle}</p>
         </div>
-        <a class="dl-primary-btn" href={p.downloadUrl}>
-          Download {p.assetName}
+        <a
+          class="dl-primary-btn"
+          href={p.downloadUrl}
+          target={p.external ? '_blank' : undefined}
+          rel={p.external ? 'noopener noreferrer' : undefined}
+        >
+          {p.ctaLabel}
         </a>
       </div>
 
       <p class="dl-steps">{p.steps}</p>
 
-      {'notice' in p && p.notice && (
+      {'fallbackUrl' in p && p.fallbackUrl && (
         <div class="dl-notice" role="note">
-          <strong>Windows SmartScreen note:</strong>{' '}{p.notice}
+          <strong>Direct installer option:</strong> Prefer installing outside the Store? Download{' '}
+          <a href={p.fallbackUrl}>{p.fallbackLabel}</a>{' '}
+          (unsigned MIT NSIS installer — click <em>More info → Run anyway</em> if SmartScreen prompts, and verify hashes in <code>SHA256SUMS.txt</code>).
         </div>
       )}
 
@@ -282,6 +296,12 @@ const uid = Math.random().toString(36).slice(2, 8);
     font-size: 0.86rem;
     line-height: 1.55;
     color: var(--sl-color-gray-1);
+  }
+
+  .dl-notice a {
+    color: var(--sl-color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
   }
 
   .dl-cmd-row {

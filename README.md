@@ -22,14 +22,15 @@ An independent offline-first desktop lexicon reader and optional AI research com
 
 ## Quick Start & Installation
 
-Download the latest native desktop installer for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest):
+Download the latest native desktop release for **macOS**, **Windows**, or **Linux** from the **[Microsoft Store](https://apps.microsoft.com/detail/9P1261DZB278)** (Windows) or **[GitHub Releases](https://github.com/ghchinoy/eldamo-app/releases/latest)**:
 
 ```bash
 # macOS (Universal: Apple Silicon & Intel, macOS 12+): Mount the signed & notarized DMG and drag Mithlond Reader for Eldamo to /Applications
 hdiutil attach Eldamo-macOS.dmg
 
-# Windows: Run Eldamo-Windows-installer.exe
-# (If SmartScreen prompts "Windows protected your PC", choose "More info" -> "Run anyway")
+# Windows (Recommended — Microsoft Store signed MSIX, zero SmartScreen, auto-updates):
+winget install 9P1261DZB278
+# Or download standalone Eldamo-Windows-installer.exe from GitHub Releases
 
 # Linux: Extract and launch
 tar -xzvf Eldamo-Linux.tar.gz
