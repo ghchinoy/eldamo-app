@@ -1,7 +1,7 @@
 ---
 import Default from '@astrojs/starlight/components/Head.astro';
 
-const GA_ID = 'G-4V5QY3GPR3';
+const GA_ID = import.meta.env.PUBLIC_GA_ID || 'G-4V5QY3GPR3';
 ---
 
 <Default {...Astro.props}><slot /></Default>
@@ -63,6 +63,7 @@ const GA_ID = 'G-4V5QY3GPR3';
 
     function classifyReleaseAsset(href) {
       var lower = (href || '').toLowerCase();
+      if (lower.indexOf('apps.microsoft.com') !== -1) return 'windows_msstore';
       if (lower.indexOf('macos.dmg') !== -1) return 'macos_dmg';
       if (lower.indexOf('windows-installer.exe') !== -1) return 'windows_installer';
       if (lower.indexOf('linux.tar.gz') !== -1) return 'linux_tarball';
@@ -133,7 +134,10 @@ const GA_ID = 'G-4V5QY3GPR3';
         var target = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
         if (!target) return;
         var href = target.getAttribute('href') || '';
-        if (href.indexOf('github.com/ghchinoy/eldamo-app/releases') !== -1) {
+        if (
+          href.indexOf('github.com/ghchinoy/eldamo-app/releases') !== -1 ||
+          href.indexOf('apps.microsoft.com/detail/9P1261DZB278') !== -1
+        ) {
           window.gtag('event', 'download_app', {
             asset_type: classifyReleaseAsset(href),
             link_url: href,

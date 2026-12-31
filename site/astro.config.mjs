@@ -3,10 +3,11 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLlmsTxt from 'starlight-llms-txt';
 
+const site = process.env.PUBLIC_SITE_URL ?? 'https://ghchinoy.github.io';
 const base = process.env.PUBLIC_BASE_PATH ?? '/eldamo-app';
 
 export default defineConfig({
-  site: 'https://ghchinoy.github.io',
+  site,
   base,
   output: 'static',
   integrations: [
