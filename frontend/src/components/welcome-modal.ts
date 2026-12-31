@@ -11,7 +11,7 @@ import "@ghchinoy/lustrous-lit/components/lustrous-text";
 import { openExternalUrl } from "../api";
 
 const USER_GUIDE_URL =
-  "https://ghchinoy.github.io/eldamo-app/?utm_source=eldamo-desktop&utm_medium=welcome-modal";
+  "https://www.mithlond.com/apps/mithlond-reader/docs/?utm_source=eldamo-desktop&utm_medium=welcome-modal";
 
 @customElement("eldamo-welcome-modal")
 export class WelcomeModal extends LitElement {

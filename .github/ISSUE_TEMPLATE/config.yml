@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/pfstrack/eldamo/issues
     about: Spotted a typo or linguistic correction in an Elvish entry itself? Mithlond Reader for Eldamo displays Paul Strack's canonical Eldamo dataset (CC BY 4.0) — please report lexicon data fixes upstream to pfstrack/eldamo.
   - name: User Guide & Tolkien Linguistics 101 Docs
-    url: https://ghchinoy.github.io/eldamo-app/
+    url: https://www.mithlond.com/apps/mithlond-reader/docs/
     about: Read installation tips, offline privacy details, and plain-English guides to Mithlond Reader for Eldamo's linguistic tools.

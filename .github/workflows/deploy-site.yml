@@ -1,4 +1,4 @@
-name: Deploy User Docs Site
+name: Validate Docs & Deploy GitHub Pages Redirects
 
 on:
   push:
@@ -36,13 +36,19 @@ jobs:
 
       - run: npm ci
       - run: npm run check
-      - run: npm run build
+      - name: Validate Starlight Docs Build (mithlond.com canonical target)
+        run: npm run build
         env:
-          PUBLIC_BASE_PATH: /eldamo-app
+          PUBLIC_SITE_URL: https://www.mithlond.com
+          PUBLIC_BASE_PATH: /apps/mithlond-reader/docs
+          PUBLIC_GA_ID: G-TGDKZ94Z25
+
+      - name: Generate Legacy GitHub Pages Redirect Stubs
+        run: node scripts/generate-redirects.mjs
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/dist
+          path: site/redirects
 
   deploy:
     needs: build

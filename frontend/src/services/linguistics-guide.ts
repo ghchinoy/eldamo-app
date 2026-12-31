@@ -20,7 +20,7 @@ export interface LinguisticConceptGuide {
   guideUrl?: string;
 }
 
-const DOCS_BASE = "https://ghchinoy.github.io/eldamo-app";
+const DOCS_BASE = "https://www.mithlond.com/apps/mithlond-reader/docs";
 
 function docsUrl(path: string, topic: LinguisticTopicId, hash = ""): string {
   const utm = `utm_source=eldamo-desktop&utm_medium=concept-hint&utm_content=${encodeURIComponent(topic)}`;
